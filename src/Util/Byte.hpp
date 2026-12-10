@@ -49,7 +49,9 @@ public:
     static void Set3Bytes(uint8_t *data, size_t i, uint32_t value);
     static void Set4Bytes(uint8_t *data, size_t i, uint32_t value);
     static void Set8Bytes(uint8_t *data, size_t i, uint64_t value);
-    static uint16_t PadTo4Bytes(uint16_t size);
+    // 注意: 返回值必须是 32 位及以上, 否则 65533~65535 补齐后会回绕为 0
+    // Note: the return type must be at least 32 bits, otherwise 65533~65535 wraps to 0
+    static uint32_t PadTo4Bytes(uint16_t size);
     static uint32_t PadTo4Bytes(uint32_t size);
 
     static uint16_t Get2BytesLE(const uint8_t *data, size_t i);
@@ -162,12 +164,11 @@ inline void Byte::Set8BytesLE(uint8_t *data, size_t i, uint64_t value) {
     data[i + 7] = static_cast<uint8_t>(value >> 56);
 }
 
-inline uint16_t Byte::PadTo4Bytes(uint16_t size) {
+inline uint32_t Byte::PadTo4Bytes(uint16_t size) {
     // If size is not multiple of 32 bits then pad it.
-    if (size & 0x03)
-        return (size & 0xFFFC) + 4;
-    else
-        return size;
+    // 在 32 位类型中计算, 避免 65533~65535 补齐为 65536 后回绕成 0
+    // Calculate in 32-bit to avoid 65533~65535 being padded to 65536 and then wrapping to 0
+    return (static_cast<uint32_t>(size) + 3) & ~static_cast<uint32_t>(3);
 }
 
 }// namespace toolkit
