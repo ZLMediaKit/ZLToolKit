@@ -387,7 +387,12 @@ string SSLUtil::getServerName(X509 *cer) {
     }
     //获取证书里的域名  [AUTO-TRANSLATED:97830946]
     //Get domain name from certificate
-    X509_NAME *name = X509_get_subject_name(cer);
+    // X509_get_subject_name() returns X509_NAME* before OpenSSL 4.0 and const X509_NAME*
+    // from 4.0 on, while X509_NAME_get_text_by_NID() takes X509_NAME* in OpenSSL 1.1.x
+    // and const X509_NAME* from 3.0 on. The two requirements moved in opposite
+    // directions, so a plain const (or non-const) pointer cannot satisfy every
+    // supported version; cast here. The callee only reads the name.
+    X509_NAME *name = const_cast<X509_NAME *>(X509_get_subject_name(cer));
     char ret[256] = {0};
     X509_NAME_get_text_by_NID(name, NID_commonName, ret, sizeof(ret));
     return ret;
