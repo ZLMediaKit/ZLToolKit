@@ -10,9 +10,11 @@
 
 #include <cassert>
 #include <chrono>
+#include <cstdint>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <stdexcept>
 #include <string>
 #include <algorithm>
 #include <random>
@@ -29,9 +31,21 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <direct.h>
 #include <shlwapi.h>
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#include <bcrypt.h>
 #pragma comment(lib, "shlwapi.lib")
+#pragma comment(lib, "bcrypt.lib")
 extern "C" const IMAGE_DOS_HEADER __ImageBase;
+#else
+#include <errno.h>
+#include <fcntl.h>
+#include <stdlib.h>
+#include <unistd.h>
 #endif // defined(_WIN32)
 
 #if defined(__MACH__) || defined(__APPLE__)
@@ -95,65 +109,100 @@ namespace toolkit {
 
 static constexpr char CCH[] = "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ";
 
+// 从操作系统密码学安全随机源填充缓冲区
+// Fill buffer from the OS cryptographically secure random source
+static bool fillRandomBytes(void *buf, size_t len) {
+#if defined(_WIN32)
+    return BCryptGenRandom(nullptr, static_cast<PUCHAR>(buf), static_cast<ULONG>(len),
+                           BCRYPT_USE_SYSTEM_PREFERRED_RNG) == 0;
+#elif defined(__APPLE__) || defined(__FreeBSD__) || defined(__OpenBSD__) || defined(__NetBSD__)
+    arc4random_buf(buf, len);
+    return true;
+#else
+    int fd = open("/dev/urandom", O_RDONLY);
+    if (fd < 0) {
+        return false;
+    }
+    uint8_t *out = static_cast<uint8_t *>(buf);
+    size_t offset = 0;
+    while (offset < len) {
+        ssize_t n = read(fd, out + offset, len - offset);
+        if (n > 0) {
+            offset += static_cast<size_t>(n);
+        } else if (n < 0 && errno == EINTR) {
+            continue;
+        } else {
+            close(fd);
+            return false;
+        }
+    }
+    close(fd);
+    return true;
+#endif
+}
+
 string makeRandStr(int sz, bool printable) {
+    if (sz <= 0) {
+        return "";
+    }
     string ret;
     ret.resize(sz);
-    std::mt19937 rng(std::random_device{}());
-    for (int i = 0; i < sz; ++i) {
-        if (printable) {
-            uint32_t x = rng() % (sizeof(CCH) - 1);
-            ret[i] = CCH[x];
-        } else {
-            ret[i] = rng() % 0xFF;
+    if (!printable) {
+        if (!fillRandomBytes(&ret[0], static_cast<size_t>(sz))) {
+            throw std::runtime_error("makeRandStr: secure random source unavailable");
+        }
+        return ret;
+    }
+
+    // 拒绝采样避免取模偏差
+    // Use rejection sampling to avoid modulo bias
+    const size_t CCH_SIZE = sizeof(CCH) - 1;
+    const uint8_t reject_limit = static_cast<uint8_t>(256 - (256 % CCH_SIZE));
+    size_t filled = 0;
+    while (filled < static_cast<size_t>(sz)) {
+        uint8_t buf[128];
+        size_t remain = static_cast<size_t>(sz) - filled;
+        size_t chunk = std::min<size_t>(sizeof(buf), remain);
+        if (!fillRandomBytes(buf, chunk)) {
+            throw std::runtime_error("makeRandStr: secure random source unavailable");
+        }
+        for (size_t i = 0; i < chunk && filled < static_cast<size_t>(sz); ++i) {
+            if (buf[i] < reject_limit) {
+                ret[filled++] = CCH[buf[i] % CCH_SIZE];
+            }
         }
     }
     return ret;
 }
 
 uint64_t makeRandNum() {
-    // 生成一个 64 位的随机整数
-    std::random_device rd;
-    std::mt19937 mt(rd());
-    std::uniform_int_distribution<uint64_t> dist(0, UINT64_MAX);
-    uint64_t id = dist(mt);
-
+    // 生成一个 64 位的安全随机整数
+    // Generate a securely random 64-bit integer
+    uint64_t id = 0;
+    if (!fillRandomBytes(&id, sizeof(id))) {
+        throw std::runtime_error("makeRandNum: secure random source unavailable");
+    }
     return id;
 }
 
 string makeUuidStr() {
-    std::random_device rd;
-    std::mt19937 mt(rd());
-    std::uniform_int_distribution<uint64_t> dist(0, 15);
-    std::uniform_int_distribution<uint64_t> dist2(8, 11);
-    uint64_t id = dist(mt);
-
-    std::stringstream ret;
-    ret << std::hex;
-
-    for (int i = 0; i < 8; i++) {
-        ret << dist(mt);
+    uint8_t bytes[16];
+    if (!fillRandomBytes(bytes, sizeof(bytes))) {
+        throw std::runtime_error("makeUuidStr: secure random source unavailable");
     }
-    ret << "-";
+    // 设置 UUID v4 版本位和 RFC 4122 变体位
+    // Set UUID version 4 and RFC 4122 variant bits
+    bytes[6] = static_cast<uint8_t>((bytes[6] & 0x0f) | 0x40);
+    bytes[8] = static_cast<uint8_t>((bytes[8] & 0x3f) | 0x80);
 
-    for (int i = 0; i < 4; i++) {
-        ret << dist(mt);
-    }
-    ret << "-4";  //版本4表示
-
-    for (int i = 0; i < 3; i++) {
-        ret << dist2(mt);
-    }
-    ret << "-";
-
-    for (int i = 0; i < 3; i++) {
-        ret << dist(mt);
-    }
-    ret << "-";
-
-    for (int i = 0; i < 12; i++) {
-        ret << dist(mt);
-    }
-    return ret.str();
+    char buf[37];
+    snprintf(buf, sizeof(buf),
+             "%02x%02x%02x%02x-%02x%02x-%02x%02x-%02x%02x-%02x%02x%02x%02x%02x%02x",
+             bytes[0], bytes[1], bytes[2], bytes[3],
+             bytes[4], bytes[5], bytes[6], bytes[7],
+             bytes[8], bytes[9], bytes[10], bytes[11],
+             bytes[12], bytes[13], bytes[14], bytes[15]);
+    return buf;
 }
 
 bool is_safe(uint8_t b) {

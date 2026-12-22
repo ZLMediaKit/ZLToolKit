@@ -77,7 +77,7 @@ if (WIN32)
     if (MSVC)
         update_cached_list(TK_COMPILE_OPTIONS "/utf-8")
     endif ()
-    update_cached_list(TK_LINK_LIBRARIES WS2_32 Iphlpapi shlwapi)
+    update_cached_list(TK_LINK_LIBRARIES WS2_32 Iphlpapi shlwapi bcrypt)
     #防止Windows.h包含Winsock.h
     update_cached_list(TK_COMPILE_DEFINITIONS WIN32_LEAN_AND_MEAN MP4V2_NO_STDINT_DEFS _CRT_SECURE_NO_WARNINGS _WINSOCK_DEPRECATED_NO_WARNINGS)
 else ()
