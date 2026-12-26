@@ -20,6 +20,7 @@
 #include <mutex>
 #include "util.h"
 #include "List.h"
+#include "LogLabel.h"
 #include "Thread/semaphore.h"
 
 namespace toolkit {
@@ -147,7 +148,9 @@ private:
     void writeChannels_l(const LogContextPtr &ctx);
 
 private:
+    std::mutex _mtx_last;
     LogContextPtr _last_log;
+    LogContextPtr _last_repeat;
     std::string _logger_name;
     std::shared_ptr<LogWriter> _writer;
     std::shared_ptr<LogChannel> _default_channel;

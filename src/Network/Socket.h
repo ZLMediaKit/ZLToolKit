@@ -735,6 +735,16 @@ public:
     size_t getRecvTotalBytes();
 
     /**
+     * 设置日志标识，处理本socket的读写、连接、断开事件时打印的日志都带上该标识；多个会话共用的socket不应设置。
+     * 非线程安全，只能在所属poller线程或开始收发数据之前调用
+     * Set the log label carried by every log printed while handling the read, write, connect and disconnect events of this
+     * socket; it should not be set on sockets shared by several sessions.
+     * Not thread-safe, call it in the owner poller thread or before any data is transferred
+     */
+    void setLogLabel(LogLabel label) { _log_label = std::move(label); }
+    const LogLabel &getLogLabel() const { return _log_label; }
+
+    /**
      * 获取发送总字节数
      * Get the total send bytes
 
@@ -813,6 +823,9 @@ private:
     // 本socket绑定的poller线程，事件触发于此线程  [AUTO-TRANSLATED:6f782513]
     //The poller thread bound to this socket, events are triggered in this thread
     EventPoller::Ptr _poller;
+    // 日志标识
+    // Log label
+    LogLabel _log_label;
     // 跨线程访问_sock_fd时需要上锁  [AUTO-TRANSLATED:dc63f6c4]
     //Need to lock when accessing _sock_fd across threads
     mutable MutexWrapper<std::recursive_mutex> _mtx_sock_fd;
@@ -954,6 +967,16 @@ public:
      * [AUTO-TRANSLATED:df045ccf]
      */
     void setOnCreateSocket(Socket::onCreateSocket cb);
+
+    /**
+     * 设置日志标识，同时作用于本对象的socket(已被其他对象设置过标识的除外)；通过createSocket创建的其他socket需自行设置。
+     * 非线程安全，只能在所属poller线程或开始收发数据之前调用
+     * Set the log label, which also applies to the socket of this object (unless it is already labeled by another object);
+     * the other sockets created through createSocket have to be labeled separately.
+     * Not thread-safe, call it in the owner poller thread or before any data is transferred
+     */
+    void setLogLabel(LogLabel label);
+    const LogLabel &getLogLabel() const;
 
     /**
      * 创建socket对象
@@ -1100,6 +1123,7 @@ private:
     Socket::Ptr _sock;
     EventPoller::Ptr _poller;
     Socket::onCreateSocket _on_create_socket;
+    LogLabel _log_label;
 };
 
 }  // namespace toolkit

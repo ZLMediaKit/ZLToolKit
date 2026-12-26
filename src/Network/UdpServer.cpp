@@ -161,6 +161,7 @@ static void emitSessionRecv(const SessionHelper::Ptr &helper, const Buffer::Ptr 
         //Delayed destruction in progress
         return;
     }
+    LogLabelScope scope(&helper->session()->getLogLabel());
     try {
         helper->session()->onRecv(buf);
     } catch (SockException &ex) {
@@ -220,6 +221,7 @@ void UdpServer::onManagerSession() {
                 //This session does not belong to the management of this poller
                 continue;
             }
+            LogLabelScope scope(&session->getLogLabel());
             try {
                 // UDP 会话需要处理超时  [AUTO-TRANSLATED:0a51f8a1]
                 //UDP sessions need to handle timeouts
@@ -305,6 +307,9 @@ SessionHelper::Ptr UdpServer::createSession(const PeerIdType &id, Buffer::Ptr &b
 
             //收到非本peer fd的数据，让server去派发此数据到合适的session对象  [AUTO-TRANSLATED:e5f44445]
             //Received data from a non-current peer fd, let the server dispatch this data to the appropriate session object
+            // 该数据属于其他会话，不能带上本会话的日志标识
+            // The data belongs to another session and must not carry the log label of this one
+            LogLabelScope scope;
             strong_self->onRead_l(false, new_id, buf, addr, addr_len);
         });
         socket->setOnErr([weak_self, weak_helper, id](const SockException &err) {

@@ -59,6 +59,7 @@ void TcpClient::startConnect(const string &url, uint16_t port, float timeout_sec
         if (!strong_self) {
             return false;
         }
+        LogLabelScope scope(&strong_self->getLogLabel());
         strong_self->onManager();
         return true;
     }, getPoller());

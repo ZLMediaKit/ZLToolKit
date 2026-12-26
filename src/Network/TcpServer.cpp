@@ -272,6 +272,7 @@ void TcpServer::onManagerSession() {
     for (auto &pr : _session_map) {
         //遍历时，可能触发onErr事件(也会操作_session_map)  [AUTO-TRANSLATED:7760b80d]
         //When traversing, the onErr event may be triggered (also operates on _session_map)
+        LogLabelScope scope(&pr.second->session()->getLogLabel());
         try {
             pr.second->session()->onManager();
         } catch (exception &ex) {
