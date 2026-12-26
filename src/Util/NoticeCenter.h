@@ -19,6 +19,7 @@
 #include <unordered_map>
 #include <stdexcept>
 #include "util.h"
+#include "LogLabel.h"
 #include "function_traits.h"
 
 namespace toolkit {
@@ -52,6 +53,9 @@ private:
             copy = _mapListener;
         }
 
+        // 监听者不属于触发事件的对象，不能带上其日志标识
+        // Listeners do not belong to the object emitting the event and must not carry its log label
+        LogLabelScope scope;
         int ret = 0;
         for (auto &pr : copy) {
             try {

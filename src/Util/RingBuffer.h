@@ -20,6 +20,7 @@
 #include <functional>
 #include "util.h"
 #include "List.h"
+#include "LogLabel.h"
 #include "Poller/EventPoller.h"
 
 // GOP缓存最大长度下限值  [AUTO-TRANSLATED:63162058]
@@ -117,14 +118,32 @@ public:
         });
     }
 
+    /**
+     * 设置日志标识，执行本读者的回调时打印的日志都带上该标识；未设置时不带标识，也不会带上写入者的标识。
+     * 只能在所属poller线程调用
+     * Set the log label carried by every log printed within the callbacks of this reader; without it the logs carry no label,
+     * neither that of the writer. Call it in the owner poller thread only
+     */
+    void setLogLabel(LogLabel label) { _log_label = std::move(label); }
+
 private:
-    void onRead(const T &data, bool is_key) { _read_cb(data, is_key); }
-    void onMessage(const Any &data) { _msg_cb(data); }
-    void onDetach() const { _detach_cb(); }
+    void onRead(const T &data, bool is_key) {
+        LogLabelScope scope(&_log_label);
+        _read_cb(data, is_key);
+    }
+    void onMessage(const Any &data) {
+        LogLabelScope scope(&_log_label);
+        _msg_cb(data);
+    }
+    void onDetach() const {
+        LogLabelScope scope(&_log_label);
+        _detach_cb();
+    }
     Any getInfo() { return _info_cb(); }
 
 private:
     size_t _max_gop_size;
+    LogLabel _log_label;
     std::shared_ptr<_RingStorage<T>> _storage;
     std::function<void(void)> _detach_cb;
     std::function<void(const T &, bool)> _read_cb;
@@ -502,6 +521,9 @@ private:
         } else {
             --_total_count;
         }
+        // 该回调属于写入者，不能带上引起人数变化的读者的日志标识
+        // The callback belongs to the writer and must not carry the log label of the reader causing the change
+        LogLabelScope scope;
         _on_reader_changed(_total_count);
     }
 

@@ -135,8 +135,6 @@ void Logger::writeChannels_l(const LogContextPtr &ctx) {
             chn.second->write(*this, ctx);
         }
     }
-    _last_log = ctx;
-    _last_log->_repeat = 0;
 }
 
 //返回毫秒
@@ -145,23 +143,58 @@ static int64_t timevalDiff(struct timeval &a, struct timeval &b) {
 }
 
 void Logger::writeChannels(const LogContextPtr &ctx) {
-    if (ctx->_line == _last_log->_line && ctx->_file == _last_log->_file && ctx->str() == _last_log->str() && ctx->_thread_name == _last_log->_thread_name) {
-        //重复的日志每隔500ms打印一次，过滤频繁的重复日志
-        ++_last_log->_repeat;
-        if (timevalDiff(_last_log->_tv, ctx->_tv) > 500) {
-            ctx->_repeat = _last_log->_repeat;
-            writeChannels_l(ctx);
+    LogContextPtr last_repeat;
+    auto &content = ctx->str();
+    {
+        // 未设置写日志器时，各线程会直接调用该函数
+        // This function is called by each thread directly if the log writer is not set
+        lock_guard<mutex> lck(_mtx_last);
+        if (ctx->_line == _last_log->_line && ctx->_file == _last_log->_file && content == _last_log->str() && ctx->_thread_name == _last_log->_thread_name) {
+            //重复的日志每隔500ms打印一次，过滤频繁的重复日志
+            ctx->_repeat = _last_repeat ? _last_repeat->_repeat + 1 : 1;
+            if (timevalDiff(_last_log->_tv, ctx->_tv) <= 500) {
+                _last_repeat = ctx;
+                return;
+            }
+            _last_repeat = nullptr;
         }
-        return;
+        last_repeat.swap(_last_repeat);
+        _last_log = ctx;
     }
-    if (_last_log->_repeat) {
-        writeChannels_l(_last_log);
+    if (last_repeat) {
+        // 打印最后一条重复日志，它和第一条可能属于不同的对象(标识不同)
+        // Print the last repeated log, it may belong to another object (with a different label) than the first one
+        writeChannels_l(last_repeat);
     }
     writeChannels_l(ctx);
 }
 
 const string &Logger::getName() const {
     return _logger_name;
+}
+
+///////////////////LogLabelScope///////////////////
+
+static thread_local const LogLabel *s_log_label = nullptr;
+
+LogLabelScope::LogLabelScope() : _last(s_log_label) {
+    s_log_label = nullptr;
+}
+
+LogLabelScope::LogLabelScope(LogLabel label) : _holder(std::move(label)), _last(s_log_label) {
+    s_log_label = &_holder;
+}
+
+LogLabelScope::LogLabelScope(const LogLabel *label) : _last(s_log_label) {
+    s_log_label = label;
+}
+
+LogLabelScope::~LogLabelScope() {
+    s_log_label = _last;
+}
+
+LogLabel LogLabelScope::current() {
+    return s_log_label ? *s_log_label : nullptr;
 }
 
 ///////////////////LogContext///////////////////
@@ -189,6 +222,11 @@ LogContext::LogContext(LogLevel level, const char *file, const char *function, i
           _module_name(module_name), _flag(flag) {
     gettimeofday(&_tv, nullptr);
     _thread_name = getThreadName();
+    if (_flag.empty()) {
+        if (auto log_label = LogLabelScope::current()) {
+            _flag = *log_label;
+        }
+    }
 }
 
 const string &LogContext::str() {

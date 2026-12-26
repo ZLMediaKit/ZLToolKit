@@ -168,6 +168,7 @@ void Socket::connect_l(const string &url, uint16_t port, const onErrCB &con_cb_i
         if (!strong_self) {
             return;
         }
+        LogLabelScope scope(&strong_self->_log_label);
         strong_self->_async_con_cb = nullptr;
         strong_self->_con_timer = nullptr;
         if (err) {
@@ -290,6 +291,7 @@ bool Socket::attachEvent(const SockNum::Ptr &sock) {
             return;
         }
 
+        LogLabelScope scope(&strong_self->_log_label);
         if (event & EventPoller::Event_Read) {
             strong_self->onRead(sock, read_buffer);
         }
@@ -372,6 +374,7 @@ bool Socket::emitErr(const SockException &err) noexcept {
         if (!strong_self) {
             return;
         }
+        LogLabelScope scope(&strong_self->_log_label);
         LOCK_GUARD(strong_self->_mtx_event);
         try {
             strong_self->_on_err(err);
@@ -1098,6 +1101,9 @@ void SocketHelper::setSock(const Socket::Ptr &sock) {
     _sock = sock;
     if (_sock) {
         _poller = _sock->getPoller();
+        if (_log_label && !_sock->getLogLabel()) {
+            _sock->setLogLabel(_log_label);
+        }
     }
 }
 
@@ -1206,6 +1212,21 @@ void SocketHelper::setOnCreateSocket(Socket::onCreateSocket cb) {
 
 Socket::Ptr SocketHelper::createSocket() {
     return _on_create_socket(_poller);
+}
+
+void SocketHelper::setLogLabel(LogLabel label) {
+    // 多个对象共用socket时，其标识属于最先设置的对象，不能被其他对象覆盖
+    // When the socket is shared by several objects, its label belongs to the one setting it first and must not be overwritten
+    // by the others
+    auto owned = _sock && _sock->getLogLabel() == _log_label;
+    _log_label = std::move(label);
+    if (owned) {
+        _sock->setLogLabel(_log_label);
+    }
+}
+
+const LogLabel &SocketHelper::getLogLabel() const {
+    return _log_label;
 }
 
 std::ostream &operator<<(std::ostream &ost, const SockException &err) {

@@ -324,6 +324,9 @@ Task::Ptr EventPoller::async_first(TaskIn task, bool may_sync) {
 Task::Ptr EventPoller::async_l(TaskIn task, bool may_sync, bool first) {
     TimeTicker();
     if (may_sync && isCurrentThread()) {
+        // 与切换线程执行时保持一致，任务不带上投递者的日志标识
+        // Same as being executed in another thread, the task does not carry the log label of the poster
+        LogLabelScope scope;
         task();
         return nullptr;
     }
