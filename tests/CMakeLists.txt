@@ -57,6 +57,7 @@ set(GATING_TESTS
     test_ini
     test_localTime
     test_logger
+    test_multiThreadSend
     test_pollerDeferredDelete
     test_randUtil
     test_resourcePool
