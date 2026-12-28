@@ -54,6 +54,7 @@ endif()
 #they are now registered everywhere.
 set(GATING_TESTS
     test_creator
+    test_executorGetter
     test_ini
     test_localTime
     test_logger
