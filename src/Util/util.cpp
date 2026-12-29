@@ -474,7 +474,7 @@ static atomic<uint64_t> s_currentMicrosecond_system(getCurrentMicrosecondOrigin(
 static atomic<uint64_t> s_currentMillisecond_system(getCurrentMicrosecondOrigin() / 1000);
 
 static inline bool initMillisecondThread() {
-    auto running = std::make_shared<bool>(true);
+    auto running = std::make_shared<atomic<bool>>(true);
     auto lam = [running](const Logger::Ptr &) {
         setThreadName("stamp thread");
         DebugL << "Stamp thread started";
