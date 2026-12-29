@@ -53,6 +53,7 @@ endif()
 #that deadlock is fixed (see how the wepoll handle is handled in the EventPoller destructor) and
 #they are now registered everywhere.
 set(GATING_TESTS
+    test_cmd
     test_creator
     test_ini
     test_localTime
