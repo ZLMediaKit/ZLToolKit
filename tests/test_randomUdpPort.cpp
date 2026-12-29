@@ -90,8 +90,8 @@ static void testSharePort() {
     CHECK(shared);
     CHECK(bindPort(SockUtil::get_local_port(shared->rawFd())));
 #if !defined(_WIN32)
-    // windows下其他socket设置SO_REUSEADDR后总是可以绑定
-    // Another socket with SO_REUSEADDR can always be bound on windows
+    // windows下其他socket设置SO_REUSEADDR后仍可能绑定成功，不检查
+    // Another socket with SO_REUSEADDR may still be bound on windows, so it is not checked
     auto exclusive = bindPort(0, false);
     CHECK(exclusive);
     CHECK(!bindPort(SockUtil::get_local_port(exclusive->rawFd())));
@@ -111,8 +111,8 @@ static void testUdpClient() {
         client->startConnect("127.0.0.1", 9000, port);
         CHECK(client->get_local_port() == port);
 #if !defined(_WIN32)
-        // windows下其他socket设置SO_REUSEADDR后总是可以绑定
-        // Another socket with SO_REUSEADDR can always be bound on windows
+        // windows下其他socket设置SO_REUSEADDR后仍可能绑定成功，不检查
+        // Another socket with SO_REUSEADDR may still be bound on windows, so it is not checked
         client = make_shared<UdpClient>(poller);
         client->setNetAdapter("127.0.0.1");
         client->startConnect("127.0.0.1", 9000);
