@@ -62,6 +62,7 @@ set(GATING_TESTS
     test_randUtil
     test_resourcePool
     test_ringBuffer
+    test_stampThreadExit
     test_threadPool
     test_udpSocketBufferConfig
     test_variant)

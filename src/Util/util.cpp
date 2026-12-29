@@ -475,9 +475,7 @@ static atomic<uint64_t> s_currentMillisecond_system(getCurrentMicrosecondOrigin(
 
 static inline bool initMillisecondThread() {
     auto running = std::make_shared<bool>(true);
-    auto lam = [running]() {
-        // 确该保线程退出前日志打印可用
-        auto logger = Logger::Instance().shared_from_this();
+    auto lam = [running](const Logger::Ptr &) {
         setThreadName("stamp thread");
         DebugL << "Stamp thread started";
         uint64_t last = getCurrentMicrosecondOrigin();
@@ -508,7 +506,10 @@ static inline bool initMillisecondThread() {
             usleep(500);
         }
     };
-    static std::shared_ptr<std::thread> s_thread(new std::thread(lam), [running](std::thread *t) {
+    // 线程持有日志单例，确保线程退出前日志打印可用；必须在创建线程前获取，否则进程很快退出时，线程启动后日志单例可能已销毁
+    // The thread holds the logger singleton to keep it available until the thread exits. It must be obtained before the thread is created,
+    // otherwise the singleton may have been destroyed when the thread starts, if the process exits soon
+    static std::shared_ptr<std::thread> s_thread(new std::thread(lam, Logger::Instance().shared_from_this()), [running](std::thread *t) {
         *running = false;
         t->join();
         delete t;
