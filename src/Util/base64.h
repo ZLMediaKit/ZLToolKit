@@ -1,81 +1,41 @@
 ﻿/*
- * Copyright (c) 2006 Ryan Martell. (rdm4@martellventures.com)
+ * Copyright (c) 2016 The ZLToolKit project authors. All Rights Reserved.
  *
- * This file is part of FFmpeg.
+ * This file is part of ZLToolKit(https://github.com/ZLMediaKit/ZLToolKit).
  *
- * FFmpeg is free software; you can redistribute it and/or
- * modify it under the terms of the GNU Lesser General Public
- * License as published by the Free Software Foundation; either
- * version 2.1 of the License, or (at your option) any later version.
- *
- * FFmpeg is distributed in the hope that it will be useful,
- * but WITHOUT ANY WARRANTY; without even the implied warranty of
- * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
- * Lesser General Public License for more details.
- *
- * You should have received a copy of the GNU Lesser General Public
- * License along with FFmpeg; if not, write to the Free Software
- * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301 USA
+ * Use of this source code is governed by MIT license that can be found in the
+ * LICENSE file in the root of the source tree. All contributing project authors
+ * may be found in the AUTHORS file in the root of the source tree.
  */
 
-#define FF_ARRAY_ELEMS(a) (sizeof(a) / sizeof((a)[0]))
-#ifndef AVUTIL_BASE64_H
-#define AVUTIL_BASE64_H
+#ifndef UTIL_BASE64_H_
+#define UTIL_BASE64_H_
 
-#include <cstdint>
 #include <string>
 
 /**
- * Decode a base64-encoded string.
- *
- * @param out      buffer for decoded data
- * @param in       null-terminated input string
- * @param out_size size in bytes of the out buffer, must be at
- *                 least 3/4 of the length of in
- * @return         number of bytes written, or a negative value in case of
- *                 invalid input
- */
-int av_base64_decode(uint8_t *out, const char *in, int out_size);
-
-/**
- * Encode data to base64 and null-terminate.
- *
- * @param out      buffer for encoded data
- * @param out_size size in bytes of the output buffer, must be at
- *                 least AV_BASE64_SIZE(in_size)
- * @param in_size  size in bytes of the 'in' buffer
- * @return         'out' or NULL in case of error
- */
-char *av_base64_encode(char *out, int out_size, const uint8_t *in, int in_size);
-
-/**
- * Calculate the output size needed to base64-encode x bytes.
- */
-#define AV_BASE64_SIZE(x)  (((x)+2) / 3 * 4 + 1)
-
-
-/**
- * 编码base64
- * @param txt 明文
- * @return 密文
- * Encode base64
- * @param txt plaintext
- * @return ciphertext
- 
- * [AUTO-TRANSLATED:72045f2c]
+ * base64编码，使用RFC 4648第4节的标准字母表，以'='补齐，不换行
+ * @param txt 明文，可以是任意二进制数据
+ * @return 编码结果
+ * Encode with the standard alphabet of RFC 4648 section 4, padded with '=' and without line breaks
+ * @param txt plain data, arbitrary binary data is allowed
+ * @return encoded text
  */
 std::string encodeBase64(const std::string &txt);
 
 /**
- * 解码base64
- * @param txt 密文
- * @return 明文
- * Decode base64
- * @param txt ciphertext
- * @return plaintext
- 
- * [AUTO-TRANSLATED:115e667b]
+ * base64解码，使用标准字母表
+ * 遇到第一个'='或0字节即结束，其后的内容不检查，因此缺少或多余的填充都可以接受；
+ * 末尾不足一个字节的位会被忽略
+ * @param txt base64字符串
+ * @return 解码结果；结束位置之前含有字母表以外的字符(包括空白)时返回空字符串
+ * Decode with the standard alphabet
+ * Decoding ends at the first '=' or zero byte and whatever follows is not checked, so missing or
+ * excess padding is accepted; trailing bits that do not make up a whole byte are ignored
+ * @param txt base64 text
+ * @return decoded data; an empty string if a character outside the alphabet (white space included)
+ *         appears before the end
  */
 std::string decodeBase64(const std::string &txt);
 
-#endif /* AVUTIL_BASE64_H */
+#endif // UTIL_BASE64_H_
