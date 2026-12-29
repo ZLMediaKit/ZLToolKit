@@ -296,7 +296,7 @@ public:
         (*it->second)((int) argc, &argv[0], stream);
     }
 
-private:
+protected:
     size_t getArgs(char *buf, std::vector<char *> &argv) {
         size_t argc = 0;
         bool start = false;
@@ -315,6 +315,9 @@ private:
                 start = false;
             }
         }
+        // argv依惯例以空指针结尾，不计入argc
+        // By convention argv ends with a null pointer, which is not counted in argc
+        argv.push_back(nullptr);
         return argc;
     }
 
