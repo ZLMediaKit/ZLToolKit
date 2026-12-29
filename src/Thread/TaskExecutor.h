@@ -301,6 +301,9 @@ protected:
 
 protected:
     size_t _thread_pos = 0;
+    // 异步获取时单独计数，否则与getExecutor()交替调用时，每次会跳过一个线程
+    // Counted separately for getting asynchronously, otherwise a thread is skipped each time when it is called alternately with getExecutor()
+    size_t _async_thread_pos = 0;
     std::vector<TaskExecutor::Ptr> _threads;
 };
 
