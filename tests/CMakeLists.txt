@@ -60,6 +60,7 @@ set(GATING_TESTS
     test_logger
     test_multiThreadSend
     test_pollerDeferredDelete
+    test_pollerSharedBuffer
     test_randUtil
     test_resourcePool
     test_ringBuffer
