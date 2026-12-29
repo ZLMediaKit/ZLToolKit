@@ -816,7 +816,7 @@ int SockUtil::bindUdpSock(const uint16_t port, const char *local_ip, bool enable
         WarnL << "Create socket failed: " << get_uv_errmsg(true);
         return -1;
     }
-    if (enable_reuse) {
+    if (enable_reuse && port) {
         setReuseable(fd);
     }
     setNoSigpipe(fd);
@@ -829,6 +829,12 @@ int SockUtil::bindUdpSock(const uint16_t port, const char *local_ip, bool enable
     if (bind_sock(fd, local_ip, port, family) == -1) {
         close(fd);
         return -1;
+    }
+    if (enable_reuse && !port) {
+        //随机端口必须在绑定后才能开启端口复用，否则系统可能分配其他socket正在使用的端口，导致互相收走对方的数据
+        //For a random port, port reuse must be enabled after binding, otherwise the system may allocate a port which is
+        //being used by another socket, and they would receive the data of each other
+        setReuseable(fd);
     }
     return fd;
 }

@@ -85,7 +85,9 @@ void UdpClient::startConnect(const string &peer_host, uint16_t peer_port, uint16
         }
     });
 
-    bool ret = getSock()->bindUdpSock(local_port, _net_adapter);
+    //使用随机端口时不需要与其他socket共用，禁止其他socket再绑定该端口
+    //A random port does not need to be shared, so other sockets are not allowed to bind it later
+    bool ret = getSock()->bindUdpSock(local_port, _net_adapter, local_port != 0);
     if (!ret) {
         WarnL << "UDP output bind local error";
     }

@@ -126,12 +126,12 @@ public:
 
     /**
      * 创建udp套接字
-     * @param port 监听的本地端口
+     * @param port 监听的本地端口，为0则由系统分配一个没有被其他socket使用的端口
      * @param local_ip 绑定的本地网卡ip
      * @param enable_reuse 是否允许重复bind端口
      * @return -1代表失败，其他为socket fd号
      * Create a UDP socket
-     * @param port Local port to listen on
+     * @param port Local port to listen on, 0 to let the system allocate one which is not used by any other socket
      * @param local_ip Local network card IP to bind
      * @param enable_reuse Whether to allow repeated bind port
      * @return -1 represents failure, others are socket fd numbers
