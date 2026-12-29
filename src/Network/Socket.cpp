@@ -570,10 +570,14 @@ bool Socket::fromSock(int fd, SockNum::SockType type) {
 }
 
 bool Socket::fromSock_l(SockNum::Ptr sock) {
+    // 先设置好fd再加入poll监听：其他线程调用本函数时，poller线程可能立即触发事件，此时必须能获取到fd和本地端口
+    //Set the fd before adding it to the poll monitoring: if this function is called on another thread, the poller
+    //thread may trigger events immediately, and the fd and the local port must be available by then
+    setSock(sock);
     if (!attachEvent(sock)) {
+        setSock(nullptr);
         return false;
     }
-    setSock(std::move(sock));
     return true;
 }
 
