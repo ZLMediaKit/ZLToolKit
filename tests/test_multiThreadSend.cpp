@@ -50,8 +50,10 @@ struct SocketPair {
         if (udp) {
             _remote = Socket::createSocket(_poller);
             _poller->sync([&]() {
-                CHECK(_local->bindUdpSock(0, "127.0.0.1"));
-                CHECK(_remote->bindUdpSock(0, "127.0.0.1"));
+                // 不复用端口，防止分配到其他程序正在使用的端口
+                // Do not reuse the port, otherwise a port used by another program may be allocated
+                CHECK(_local->bindUdpSock(0, "127.0.0.1", false));
+                CHECK(_remote->bindUdpSock(0, "127.0.0.1", false));
                 auto addr = SockUtil::make_sockaddr("127.0.0.1", _remote->get_local_port());
                 CHECK(_local->bindPeerAddr((struct sockaddr *)&addr));
                 addr = SockUtil::make_sockaddr("127.0.0.1", _local->get_local_port());
@@ -210,6 +212,48 @@ static void testClose(bool enable_mutex, bool enable_speed, bool close_in_callba
     CHECK(!enable_speed || close_in_callback || pair._received == bytes);
 }
 
+// 发送过程中其他线程重设发送结果回调
+// Another thread resets the send result callback while sending
+static void testResetCallback() {
+    SocketPair pair(false, true);
+    atomic<bool> exit_flag { false };
+    thread setter([&]() {
+        while (!exit_flag) {
+            auto count = std::make_shared<atomic<size_t>>(0);
+            pair._local->setOnSendResult([count](const Buffer::Ptr &, bool) { ++*count; });
+        }
+    });
+    for (int i = 0; i < 100; ++i) {
+        pair._poller->sync([&]() {
+            for (int j = 0; j < 100; ++j) {
+                CHECK(pair._local->send("1") == 1);
+            }
+        });
+    }
+    exit_flag = true;
+    setter.join();
+}
+
+// 旧的回调析构时不应持有锁，否则其持有的对象析构时如果发送数据或等待发送线程，会与其他发送线程死锁
+// No lock is held when the old callback is destroyed, otherwise it deadlocks with another sending thread, if an object held by
+// the callback sends data or waits for that thread when it is destroyed
+static void testDestroyCallback() {
+    SocketPair pair(false, true);
+    shared_ptr<void> holder(nullptr, [&](void *) {
+        semaphore sent;
+        thread sender([&]() {
+            pair._local->send("1");
+            sent.post();
+        });
+        CHECK(sent.wait(10000));
+        sender.join();
+    });
+    pair._local->setOnSendResult([holder](const Buffer::Ptr &, bool) {});
+    holder = nullptr;
+    pair._local->setOnSendResult(nullptr);
+    pair.waitReceived(1);
+}
+
 static void runTests() {
     for (int i = 0; i < 8; ++i) {
         s_case = "send in two threads, case " + to_string(i);
@@ -223,6 +267,10 @@ static void runTests() {
         s_case = "close, case " + to_string(i);
         testClose(i & 1, i & 2, i & 4);
     }
+    s_case = "reset callback";
+    testResetCallback();
+    s_case = "destroy callback";
+    testDestroyCallback();
 }
 
 int main() {
