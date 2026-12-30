@@ -47,6 +47,8 @@ static constexpr int kPollerCount = 4;
 
 static atomic<int> s_session_count { 0 };
 static atomic<int> s_wrong_port_count { 0 };
+static atomic<int> s_reply_count { 0 };
+static atomic<bool> s_replied[kClientCount];
 
 class EchoSession : public Session {
 public:
@@ -114,24 +116,31 @@ static void testSharePort(const char *local_ip) {
     CHECK(!bindPort(SockUtil::get_local_port(exclusive->rawFd()), true, local_ip));
 }
 
-// UdpClient使用随机端口时不能与其他socket共用；使用指定的端口时可以共用
-// The port of UdpClient must not be shared with other sockets if it is random, and can be shared if it is specified
+// UdpClient的端口不能与其他socket共用，无论是随机分配的还是指定的
+// The port of UdpClient must not be shared with other sockets, no matter whether it is random or specified
 static void testUdpClient() {
-    auto shared = bindPort(0);
-    CHECK(shared);
-    auto port = SockUtil::get_local_port(shared->rawFd());
     auto poller = EventPollerPool::Instance().getPoller();
     poller->sync([&]() {
         auto client = make_shared<UdpClient>(poller);
         client->setNetAdapter("127.0.0.1");
+        client->startConnect("127.0.0.1", 9000);
+        auto port = client->get_local_port();
+        CHECK(port != 0);
+        CHECK(!bindPort(port));
+
+        // 在poller线程且不在client的回调中重连时，原来的socket先关闭，所以可以继续使用同一个端口
+        // The old socket is closed first when reconnecting in the poller thread and not in a callback of the client, so the
+        // same port can still be used
         client->startConnect("127.0.0.1", 9000, port);
         CHECK(client->get_local_port() == port);
+        CHECK(!bindPort(port));
 
-        client = make_shared<UdpClient>(poller);
-        client->setNetAdapter("127.0.0.1");
-        client->startConnect("127.0.0.1", 9000);
-        CHECK(client->get_local_port() != 0);
-        CHECK(!bindPort(client->get_local_port()));
+        // 指定的端口已被占用时应绑定失败，即使占用者开启了端口复用
+        // Binding must fail if the specified port is in use, even if port reuse is enabled for the socket using it
+        auto shared = bindPort(0);
+        CHECK(shared);
+        client->startConnect("127.0.0.1", 9000, SockUtil::get_local_port(shared->rawFd()));
+        CHECK(!client->getSock()->alive());
     });
 }
 
@@ -139,7 +148,19 @@ static void testUdpClient() {
 // If a udp server listens on a random port, the listening sockets of all threads and the sockets of all sessions must
 // be bound to that port
 static void testUdpServer() {
+    // 监听时在本线程创建各线程的监听socket，会话的socket之后在poller线程创建
+    // The listening sockets of all threads are created in this thread when the server starts, and the sockets of the
+    // sessions are created in the poller threads later
+    vector<Socket::Ptr> listeners;
+    auto main_thread = this_thread::get_id();
     auto server = make_shared<UdpServer>();
+    server->setOnCreateSocket([&listeners, main_thread](const EventPoller::Ptr &poller, const Buffer::Ptr &, struct sockaddr *, int) {
+        auto socket = Socket::createSocket(poller, false);
+        if (this_thread::get_id() == main_thread) {
+            listeners.emplace_back(socket);
+        }
+        return socket;
+    });
     server->start<EchoSession>(0, "127.0.0.1", [&](shared_ptr<EchoSession> &session) {
         if (session->get_local_port() != server->getPort()) {
             ++s_wrong_port_count;
@@ -147,26 +168,40 @@ static void testUdpServer() {
         ++s_session_count;
     });
     CHECK(server->getPort() != 0);
+    CHECK(listeners.size() == kPollerCount);
+    for (auto &listener : listeners) {
+        CHECK(listener->get_local_port() == server->getPort());
+    }
 
-    atomic<int> echo_count { 0 };
     vector<Socket::Ptr> clients;
     for (int i = 0; i < kClientCount; ++i) {
         auto client = Socket::createSocket();
-        client->setOnRead([&](const Buffer::Ptr &, struct sockaddr *, int) { ++echo_count; });
+        client->setOnRead([i](const Buffer::Ptr &, struct sockaddr *, int) {
+            if (!s_replied[i].exchange(true)) {
+                ++s_reply_count;
+            }
+        });
         CHECK(client->bindUdpSock(0, "127.0.0.1"));
         clients.emplace_back(std::move(client));
     }
     auto addr = SockUtil::make_sockaddr("127.0.0.1", server->getPort());
-    for (auto &client : clients) {
-        CHECK(client->send("1", 1, (struct sockaddr *)&addr) > 0);
-    }
-    for (int i = 0; i < 1000 && echo_count < kClientCount; ++i) {
+    // udp包可能丢失，例如windows下由共用端口的哪个socket收到是不确定的，会话的socket连接对端时还会丢弃已排队的包；
+    // 所以没有收到回复的客户端每100毫秒重发，最多10秒
+    // Packets may be lost. For example, on windows, it is indeterminate which of the sockets sharing the port receives a
+    // packet, and the queued packets are discarded when the socket of a session is connected. So the clients without a
+    // reply send again every 100 milliseconds, for 10 seconds at most
+    for (int i = 0; i < 1000 && s_reply_count < kClientCount; ++i) {
+        for (int j = 0; i % 10 == 0 && j < kClientCount; ++j) {
+            if (!s_replied[j]) {
+                clients[j]->send("1", 1, (struct sockaddr *)&addr);
+            }
+        }
         this_thread::sleep_for(chrono::milliseconds(10));
     }
-    cout << "sessions: " << s_session_count << ", bound to a wrong port: " << s_wrong_port_count << ", echo: " << echo_count << endl;
-    CHECK(s_session_count == kClientCount);
+    cout << "sessions: " << s_session_count << ", bound to a wrong port: " << s_wrong_port_count << ", replies: " << s_reply_count << endl;
     CHECK(s_wrong_port_count == 0);
-    CHECK(echo_count == kClientCount);
+    CHECK(s_reply_count == kClientCount);
+    CHECK(s_session_count >= kClientCount);
 }
 
 int main() {

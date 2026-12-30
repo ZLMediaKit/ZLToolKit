@@ -32,7 +32,11 @@ public:
      * 开始连接udp服务器
      * @param peer_host 服务器ip或域名
      * @param peer_port 服务器端口
-     * @param local_port 本地端口
+     * @param local_port 本地端口，0为系统随机分配；不与其他socket共用，已被占用时绑定失败。重连时如果指定原来的端口，应在poller线程中、
+     *                   且不在本对象的回调中调用，否则原来的socket还未关闭
+     *                   Local port, 0 for a random one. It is not shared with other sockets, so binding fails if it is in use. To connect
+     *                   again with the same specified port, call this in the poller thread and not in a callback of this object,
+     *                   otherwise the old socket is not closed yet
      */
     virtual void startConnect(const std::string &peer_host, uint16_t peer_port, uint16_t local_port = 0);
 
