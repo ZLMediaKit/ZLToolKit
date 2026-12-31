@@ -16,6 +16,7 @@
 #include <limits.h>
 #endif // WIN32
 
+#include <cerrno>
 #include <sys/stat.h>
 #include "File.h"
 #include "util.h"
@@ -137,7 +138,11 @@ bool File::create_path(const std::string &file, unsigned int mod) {
             break;
         }
         if (_access(dir.data(), 0) == -1) { //access函数是查看是不是存在
-            if (mkdir(dir.data(), mod) == -1) {  //如果不存在就用mkdir函数来创建
+            //如果不存在就用mkdir函数来创建；检查之后可能已被其他线程或进程创建，此时不算失败；
+            //dir以'/'结尾，所以存在的是同名文件而不是目录时，access仍会失败
+            //Create it with mkdir if it does not exist; it may have been created by another thread or process after the check,
+            //which is not a failure; dir ends with '/', so access still fails if it is a file with this name instead of a directory
+            if (mkdir(dir.data(), mod) == -1 && !(errno == EEXIST && _access(dir.data(), 0) == 0)) {
                 WarnL << "mkdir " << dir << " failed: " << get_uv_errmsg();
                 return false;
             }

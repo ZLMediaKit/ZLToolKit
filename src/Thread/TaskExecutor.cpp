@@ -127,7 +127,7 @@ TaskExecutor::TaskExecutor(uint64_t max_size, uint64_t max_usec) : ThreadLoadCou
 //////////////////////////////////////////////////////////////////
 
 TaskExecutor::Ptr TaskExecutorGetterImp::getExecutor() {
-    auto thread_pos = _thread_pos;
+    size_t thread_pos = _thread_pos;
     if (thread_pos >= _threads.size()) {
         thread_pos = 0;
     }
@@ -202,19 +202,13 @@ private:
 
 void TaskExecutorGetterImp::getExecutor(const onGetExecutor &cb) {
     auto callback = std::make_shared<onGetExecutorCB>(cb);
-    auto thread_pos = _thread_pos;
-    if (thread_pos >= _threads.size()) {
-        thread_pos = 0;
-    }
+    // 每次从下一个线程开始，否则线程都空闲时总是选中同一个
+    // Begin with the next thread each time, otherwise the same one is always selected when all are idle
+    size_t thread_pos = _async_thread_pos++;
     for (size_t i = 0; i < _threads.size(); ++i) {
-        ++thread_pos;
-        if (thread_pos >= _threads.size()) {
-            thread_pos = 0;
-        }
-        auto &th = _threads[thread_pos];
+        auto &th = _threads[(thread_pos + i) % _threads.size()];
         th->async([th, callback]() mutable { (*callback)(th); }, false);
     }
-    _thread_pos = thread_pos;
 }
 
 void TaskExecutorGetterImp::for_each(const function<void(const TaskExecutor::Ptr &)> &cb) {

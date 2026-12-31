@@ -54,14 +54,19 @@ endif()
 #they are now registered everywhere.
 set(GATING_TESTS
     test_base64
+    test_createPath
     test_creator
+    test_executorGetter
     test_ini
     test_localTime
     test_logger
+    test_multiThreadSend
     test_pollerDeferredDelete
+    test_pollerSharedBuffer
     test_randUtil
     test_resourcePool
     test_ringBuffer
+    test_stampThreadExit
     test_threadPool
     test_udpSocketBufferConfig
     test_variant)

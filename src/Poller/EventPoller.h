@@ -300,6 +300,9 @@ private:
     // 当前线程下，所有socket共享的读缓存
     // Shared read buffer for all sockets under the current thread
     std::weak_ptr<SocketRecvBuffer> _shared_buffer[2];
+    // 其他线程给本poller添加socket监听时也会获取共享的读缓存，所以需要上锁
+    // Other threads also get the shared read buffer when they add a socket to this poller, so it needs a lock
+    std::mutex _mtx_shared_buffer;
     // 执行事件循环的线程  [AUTO-TRANSLATED:2465cc75]
     // 执行事件循环的线程
     // Thread that executes the event loop
