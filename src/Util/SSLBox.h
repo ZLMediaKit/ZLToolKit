@@ -11,14 +11,15 @@
 #ifndef CRYPTO_SSLBOX_H_
 #define CRYPTO_SSLBOX_H_
 
+#include <functional>
 #include <mutex>
 #include <string>
-#include <functional>
-#include "logger.h"
+
 #include "List.h"
-#include "util.h"
 #include "Network/Buffer.h"
 #include "ResourcePool.h"
+#include "logger.h"
+#include "util.h"
 
 typedef struct x509_st X509;
 typedef struct evp_pkey_st EVP_PKEY;
@@ -45,17 +46,14 @@ public:
      * @param is_default 是否为默认证书
      * Load public and private keys from a file or string
      * The certificate file must contain both public and private keys (cer format certificates only include public keys, use the following method to load)
-     * The client can load the certificate by default (unless the server requires the client to provide a certificate)
+     * The client loads no certificate by default (unless the server requires the client to provide one)
      * @param pem_or_p12 pem or p12 file path or file content string
      * @param server_mode Whether it is in server mode
      * @param password Private key encryption password
      * @param is_file Whether the parameter pem_or_p12 is a file path
      * @param is_default Whether it is the default certificate
-     
-     * [AUTO-TRANSLATED:18cec755]
      */
-    bool loadCertificate(const std::string &pem_or_p12, bool server_mode = true, const std::string &password = "",
-                         bool is_file = true, bool is_default = true);
+    bool loadCertificate(const std::string &pem_or_p12, bool server_mode = true, const std::string &password = "", bool is_file = true, bool is_default = true);
 
     /**
      * 是否忽略无效的证书
@@ -64,8 +62,6 @@ public:
      * Whether to ignore invalid certificates
      * Ignore by default, strongly not recommended!
      * @param ignore Flag
-     
-     * [AUTO-TRANSLATED:fd45125a]
      */
     void ignoreInvalidCertificate(bool ignore = true);
 
@@ -84,11 +80,8 @@ public:
      * @param password pem or p12 certificate password
      * @param is_file Whether it is a file path
      * @return Whether the loading is successful
-     
-     * [AUTO-TRANSLATED:9ace5400]
      */
-    bool trustCertificate(const std::string &pem_p12_cer, bool server_mode = false, const std::string &password = "",
-                          bool is_file = true);
+    bool trustCertificate(const std::string &pem_p12_cer, bool server_mode = false, const std::string &password = "", bool is_file = true);
 
     /**
      * 信任某证书
@@ -99,8 +92,6 @@ public:
      * @param cer Certificate public key
      * @param server_mode Whether it is in server mode
      * @return Whether the loading is successful
-     
-     * [AUTO-TRANSLATED:557120dd]
      */
     bool trustCertificate(X509 *cer, bool server_mode = false);
 
@@ -113,8 +104,6 @@ public:
      * @param vhost Virtual host name
      * @param server_mode Whether it is in server mode
      * @return SSL_CTX object
-     
-     * [AUTO-TRANSLATED:4d771109]
      */
     std::shared_ptr<SSL_CTX> getSSLCtx(const std::string &vhost, bool server_mode);
 
@@ -125,8 +114,6 @@ private:
     /**
      * 创建SSL对象
      * Create an SSL object
-     
-     * [AUTO-TRANSLATED:047a0b4c]
      */
     std::shared_ptr<SSL> makeSSL(bool server_mode);
 
@@ -141,8 +128,6 @@ private:
      * @param ctx ssl context
      * @param server_mode ssl context
      * @param is_default Whether it is the default certificate
-     
-     * [AUTO-TRANSLATED:265f3049]
      */
     bool setContext(const std::string &vhost, const std::shared_ptr<SSL_CTX> &ctx, bool server_mode, bool is_default = true);
 
@@ -153,8 +138,6 @@ private:
      * Set the default configuration for SSL_CTX
      * @param ctx Object pointer
      * @param server_mode Whether it is in server mode
-     
-     * [AUTO-TRANSLATED:1b3438d0]
      */
     static void setupCtx(SSL_CTX *ctx, bool server_mode);
 
@@ -165,24 +148,18 @@ private:
     /**
      * 获取默认的虚拟主机
      * Get the default virtual host
-     
-     * [AUTO-TRANSLATED:e2430399]
      */
     std::string defaultVhost(bool server_mode);
 
     /**
      * 完成vhost name 匹配的回调函数
      * Callback function for completing vhost name matching
-     
-     * [AUTO-TRANSLATED:f9973cfa]
      */
     static int findCertificate(SSL *ssl, int *ad, void *arg);
 
 private:
     struct less_nocase {
-        bool operator()(const std::string &x, const std::string &y) const {
-            return strcasecmp(x.data(), y.data()) < 0;
-        }
+        bool operator()(const std::string &x, const std::string &y) const { return strcasecmp(x.data(), y.data()) < 0; }
     };
 
 private:
@@ -206,8 +183,6 @@ public:
      * @param buffer 收到的密文数据
      * Decrypts the received ciphertext after calling this function
      * @param buffer Received ciphertext data
-     
-     * [AUTO-TRANSLATED:7e8b1fc6]
      */
     void onRecv(const Buffer::Ptr &buffer);
 
@@ -216,8 +191,6 @@ public:
      * @param buffer 需要加密的明文数据
      * Calls this function to encrypt the plaintext that needs to be encrypted
      * @param buffer Plaintext data that needs to be encrypted
-     
-     * [AUTO-TRANSLATED:9d386695]
      */
     void onSend(Buffer::Ptr buffer);
 
@@ -226,8 +199,6 @@ public:
      * @param cb 回调对象
      * Sets the callback to get the plaintext after decryption
      * @param cb Callback object
-     
-     * [AUTO-TRANSLATED:897359bc]
      */
     void setOnDecData(const std::function<void(const Buffer::Ptr &)> &cb);
 
@@ -236,24 +207,18 @@ public:
      * @param cb 回调对象
      * Sets the callback to get the ciphertext after encryption
      * @param cb Callback object
-     
-     * [AUTO-TRANSLATED:bb31b34b]
      */
     void setOnEncData(const std::function<void(const Buffer::Ptr &)> &cb);
 
     /**
      * 终结ssl
      * Terminates SSL
-     
-     * [AUTO-TRANSLATED:2ab06469]
      */
     void shutdown();
 
     /**
      * 清空数据
      * Clears data
-     
-     * [AUTO-TRANSLATED:62d4f400]
      */
     void flush();
 
@@ -264,8 +229,6 @@ public:
      * Sets the virtual host name
      * @param host Virtual host name
      * @return Whether the operation was successful
-     
-     * [AUTO-TRANSLATED:eebc1e2f]
      */
     bool setHost(const char *host);
 
@@ -282,8 +245,8 @@ private:
     BIO *_read_bio;
     BIO *_write_bio;
     std::shared_ptr<SSL> _ssl;
-    List <Buffer::Ptr> _buffer_send;
-    ResourcePool <BufferRaw> _buffer_pool;
+    List<Buffer::Ptr> _buffer_send;
+    ResourcePool<BufferRaw> _buffer_pool;
     std::function<void(const Buffer::Ptr &)> _on_dec;
     std::function<void(const Buffer::Ptr &)> _on_enc;
 };

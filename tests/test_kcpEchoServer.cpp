@@ -15,41 +15,36 @@
 #include <unistd.h>
 #endif
 
-#include "Util/logger.h"
-#include "Util/TimeTicker.h"
-#include "Util/Byte.hpp"
-#include "Network/UdpServer.h"
 #include "Network/Session.h"
+#include "Network/UdpServer.h"
+#include "Util/Byte.hpp"
+#include "Util/TimeTicker.h"
+#include "Util/logger.h"
 
 using namespace std;
 using namespace toolkit;
 
-static const size_t msg_len = 128; //date len 4 * 128 = 512
-static const uint32_t tick_limit = 1* (1024 * 2); //MB
+static const size_t msg_len = 128; // date len 4 * 128 = 512
+static const uint32_t tick_limit = 1 * (1024 * 2); // MB
 static uint64_t clock_time;
 
-class EchoSession: public Session {
+class EchoSession : public Session {
 public:
-    EchoSession(const Socket::Ptr &sock) :
-            Session(sock) {
-        DebugL;
-    }
-    ~EchoSession() {
-        DebugL;
-    }
+    EchoSession(const Socket::Ptr &sock) : Session(sock) { DebugL; }
+    ~EchoSession() { DebugL; }
     virtual void onRecv(const Buffer::Ptr &buf) override {
-        //处理客户端发送过来的数据  [AUTO-TRANSLATED:c095b82e]
+        // 处理客户端发送过来的数据
         // Handle data sent from the client
         // TraceL << hexdump(buf->data(), buf->size()) <<  " from port:" << get_local_port();
         send(buf);
     }
-    virtual void onError(const SockException &err) override{
-        //客户端断开连接或其他原因导致该对象脱离TCPServer管理  [AUTO-TRANSLATED:6b958a7b]
-        // Client disconnects or other reasons cause the object to be removed from TCPServer management
+    virtual void onError(const SockException &err) override {
+        // 客户端断开连接或其他原因导致该对象脱离UDPServer管理
+        // Client disconnects or other reasons cause the object to be removed from UDPServer management
         WarnL << err;
     }
-    virtual void onManager() override{
-        //定时管理该对象，譬如会话超时检查  [AUTO-TRANSLATED:2caa54f6]
+    virtual void onManager() override {
+        // 定时管理该对象，譬如会话超时检查
         // Periodically manage the object, such as session timeout check
         // DebugL;
     }
@@ -58,14 +53,13 @@ private:
     uint32_t _nTick = 0;
 };
 
-//通过模板全特化实现对指定会话拥塞参数的调整
+// 通过模板全特化实现对指定会话拥塞参数的调整
 namespace toolkit {
 template <>
 class SessionWithKCP<EchoSession> : public EchoSession {
 public:
     template <typename... ArgsType>
-    SessionWithKCP(ArgsType &&...args)
-        : EchoSession(std::forward<ArgsType>(args)...) {
+    SessionWithKCP(ArgsType &&...args) : EchoSession(std::forward<ArgsType>(args)...) {
         _kcp_box = std::make_shared<KcpTransport>(true);
         _kcp_box->setOnWrite([&](const Buffer::Ptr &buf) { public_send(buf); });
         _kcp_box->setOnRead([&](const Buffer::Ptr &buf) { public_onRecv(buf); });
@@ -78,7 +72,7 @@ public:
         // _kcp_box->setRxMinrto(10);
     }
 
-    ~SessionWithKCP() override { }
+    ~SessionWithKCP() override {}
 
     void onRecv(const Buffer::Ptr &buf) override { _kcp_box->input(buf); }
 
@@ -87,28 +81,26 @@ public:
     inline void public_onErr(const SockException &ex) { EchoSession::onError(ex); }
 
 protected:
-    ssize_t send(Buffer::Ptr buf) override {
-        return _kcp_box->send(std::move(buf));
-    }
+    ssize_t send(Buffer::Ptr buf) override { return _kcp_box->send(std::move(buf)); }
 
 private:
     KcpTransport::Ptr _kcp_box;
 };
-}
+} // namespace toolkit
 
 int main() {
-    //初始化日志模块  [AUTO-TRANSLATED:fd9321b2]
+    // 初始化日志模块
     // Initialize the log module
     Logger::Instance().add(std::make_shared<ConsoleChannel>());
     Logger::Instance().setWriter(std::make_shared<AsyncLogWriter>());
 
     UdpServer::Ptr server(new UdpServer());
-    server->start<SessionWithKCP<EchoSession> >(9000);//监听9000端口
+    server->start<SessionWithKCP<EchoSession>>(9000); // 监听9000端口
 
-    //退出程序事件处理  [AUTO-TRANSLATED:80065cb7]
+    // 退出程序事件处理
     // Exit program event handling
     static semaphore sem;
-    signal(SIGINT, [](int) { sem.post(); });// 设置退出信号
+    signal(SIGINT, [](int) { sem.post(); }); // 设置退出信号
     sem.wait();
     return 0;
 }

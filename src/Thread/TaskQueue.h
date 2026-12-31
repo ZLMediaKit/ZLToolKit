@@ -12,19 +12,20 @@
 #define TASKQUEUE_H_
 
 #include <mutex>
+
 #include "Util/List.h"
 #include "semaphore.h"
 
 namespace toolkit {
 
-//实现了一个基于函数对象的任务列队，该列队是线程安全的，任务列队任务数由信号量控制  [AUTO-TRANSLATED:67e02e93]
-//Implemented a task queue based on function objects, which is thread-safe, and the number of tasks in the task queue is controlled by a semaphore
-template<typename T>
+// 实现了一个基于函数对象的任务列队，该列队是线程安全的，任务列队任务数由信号量控制
+// Implemented a task queue based on function objects, which is thread-safe, and the number of tasks in the task queue is controlled by a semaphore
+template <typename T>
 class TaskQueue {
 public:
-    //打入任务至列队  [AUTO-TRANSLATED:d08b5817]
-    //Put a task into the queue
-    template<typename C>
+    // 打入任务至列队
+    // Put a task into the queue
+    template <typename C>
     void push_task(C &&task_func) {
         {
             std::lock_guard<decltype(_mutex)> lock(_mutex);
@@ -33,7 +34,7 @@ public:
         _sem.post();
     }
 
-    template<typename C>
+    template <typename C>
     void push_task_first(C &&task_func) {
         {
             std::lock_guard<decltype(_mutex)> lock(_mutex);
@@ -42,14 +43,12 @@ public:
         _sem.post();
     }
 
-    //清空任务列队  [AUTO-TRANSLATED:dbcd7fe9]
-    //Clear the task queue
-    void push_exit(size_t n) {
-        _sem.post(n);
-    }
+    // 唤醒n个等待线程，使它们因取不到任务而退出(不清空队列)
+    // Wake up n waiting threads so that they exit because no task is available (the queue is not cleared)
+    void push_exit(size_t n) { _sem.post(n); }
 
-    //从列队获取一个任务，由执行线程执行  [AUTO-TRANSLATED:4a1143ae]
-    //Get a task from the queue and execute it by the executing thread
+    // 从列队获取一个任务，由执行线程执行
+    // Get a task from the queue and execute it by the executing thread
     bool get_task(T &tsk) {
         _sem.wait();
         std::lock_guard<decltype(_mutex)> lock(_mutex);
@@ -67,7 +66,7 @@ public:
     }
 
 private:
-    List <T> _queue;
+    List<T> _queue;
     mutable std::mutex _mutex;
     semaphore _sem;
 };

@@ -11,7 +11,6 @@
 #ifndef UTIL_RECYCLEPOOL_H_
 #define UTIL_RECYCLEPOOL_H_
 
-#include "List.h"
 #include <atomic>
 #include <deque>
 #include <functional>
@@ -19,10 +18,11 @@
 #include <mutex>
 #include <unordered_set>
 
+#include "List.h"
+
 namespace toolkit {
 
-#if (defined(__GNUC__) && (__GNUC__ >= 5 || (__GNUC__ >= 4 && __GNUC_MINOR__ >= 9))) || defined(__clang__)             \
-    || !defined(__GNUC__)
+#if (defined(__GNUC__) && (__GNUC__ >= 5 || (__GNUC__ >= 4 && __GNUC_MINOR__ >= 9))) || defined(__clang__) || !defined(__GNUC__)
 #define SUPPORT_DYNAMIC_TEMPLATE
 #endif
 
@@ -45,20 +45,15 @@ public:
      * @param ptr Raw pointer
      * @param weakPool Circular pool managing this pointer
      * @param quit Whether to give up circular reuse
-     
-     * [AUTO-TRANSLATED:5af6d6a5]
      */
     shared_ptr_imp(
-        C *ptr, const std::weak_ptr<ResourcePool_l<C>> &weakPool, std::shared_ptr<std::atomic_bool> quit,
-        const std::function<void(C *)> &on_recycle);
+        C *ptr, const std::weak_ptr<ResourcePool_l<C>> &weakPool, std::shared_ptr<std::atomic_bool> quit, const std::function<void(C *)> &on_recycle);
 
     /**
      * 放弃或恢复回到循环池继续使用
      * @param flag
      * Abandon or recover to continue using in the circular pool
      * @param flag
-     
-     * [AUTO-TRANSLATED:eda3e499]
      */
     void quit(bool flag = true) {
         if (_quit) {
@@ -108,8 +103,8 @@ public:
         return std::shared_ptr<C>(getPtr(), [weak_self](C *ptr) {
             auto strongPool = weak_self.lock();
             if (strongPool) {
-                //放入循环池  [AUTO-TRANSLATED:5ec73a78]
-                //Put into circular pool
+                // 放入循环池
+                // Put into circular pool
                 strongPool->recycle(ptr);
             } else {
                 delete ptr;
@@ -121,8 +116,8 @@ private:
     void recycle(C *obj) {
         auto is_busy = _busy.test_and_set();
         if (!is_busy) {
-            //获取到锁  [AUTO-TRANSLATED:6eb7c6e9]
-            //Acquired lock
+            // 获取到锁
+            // Acquired lock
             if (_objs.size() >= _pool_size) {
                 delete obj;
             } else {
@@ -130,8 +125,8 @@ private:
             }
             _busy.clear();
         } else {
-            //未获取到锁  [AUTO-TRANSLATED:2b5e8adb]
-            //Failed to acquire lock
+            // 未获取到锁
+            // Failed to acquire lock
             delete obj;
         }
     }
@@ -140,8 +135,8 @@ private:
         C *ptr;
         auto is_busy = _busy.test_and_set();
         if (!is_busy) {
-            //获取到锁  [AUTO-TRANSLATED:6eb7c6e9]
-            //Acquired lock
+            // 获取到锁
+            // Acquired lock
             if (_objs.size() == 0) {
                 ptr = _alloc();
             } else {
@@ -150,8 +145,8 @@ private:
             }
             _busy.clear();
         } else {
-            //未获取到锁  [AUTO-TRANSLATED:2b5e8adb]
-            //Failed to acquire lock
+            // 未获取到锁
+            // Failed to acquire lock
             ptr = _alloc();
         }
         return ptr;
@@ -172,8 +167,6 @@ private:
  * @tparam C
  * Circular pool, note that objects in the circular pool cannot inherit from enable_shared_from_this!
  * @tparam C
- 
- * [AUTO-TRANSLATED:e08caac8]
  */
 template <typename C>
 class ResourcePool {
@@ -192,36 +185,37 @@ public:
 #endif // defined(SUPPORT_DYNAMIC_TEMPLATE)
     void setSize(size_t size) { pool->setSize(size); }
 
-    //获取一个对象，性能差些，但是功能丰富些  [AUTO-TRANSLATED:88b9a207]
-    //Get an object, performance is slightly worse, but with more features
+    // 获取一个对象，性能差些，但是功能丰富些
+    // Get an object, performance is slightly worse, but with more features
     ValuePtr obtain(const std::function<void(C *)> &on_recycle = nullptr) { return pool->obtain(on_recycle); }
 
-    //获取一个对象，性能好些  [AUTO-TRANSLATED:0032c7ca]
-    //Get an object, performance is slightly better
+    // 获取一个对象，性能好些
+    // Get an object, performance is slightly better
     std::shared_ptr<C> obtain2() { return pool->obtain2(); }
 
 private:
     std::shared_ptr<ResourcePool_l<C>> pool;
 };
 
-template<typename C>
-shared_ptr_imp<C>::shared_ptr_imp(C *ptr,
-                                  const std::weak_ptr<ResourcePool_l<C> > &weakPool,
-                                  std::shared_ptr<std::atomic_bool> quit,
-                                  const std::function<void(C *)> &on_recycle) :
-    std::shared_ptr<C>(ptr, [weakPool, quit, on_recycle](C *ptr) {
+template <typename C>
+shared_ptr_imp<C>::shared_ptr_imp(
+    C *ptr, const std::weak_ptr<ResourcePool_l<C>> &weakPool, std::shared_ptr<std::atomic_bool> quit, const std::function<void(C *)> &on_recycle)
+    : std::shared_ptr<C>(
+        ptr,
+        [weakPool, quit, on_recycle](C *ptr) {
             if (on_recycle) {
                 on_recycle(ptr);
             }
             auto strongPool = weakPool.lock();
             if (strongPool && !(*quit)) {
-                //循环池还在并且不放弃放入循环池  [AUTO-TRANSLATED:96e856da]
-                //Loop pool is still in and does not give up putting into loop pool
+                // 循环池还在并且不放弃放入循环池
+                // Loop pool is still in and does not give up putting into loop pool
                 strongPool->recycle(ptr);
             } else {
                 delete ptr;
             }
-        }), _quit(std::move(quit)) {}
+        }),
+      _quit(std::move(quit)) {}
 
 } /* namespace toolkit */
 #endif /* UTIL_RECYCLEPOOL_H_ */

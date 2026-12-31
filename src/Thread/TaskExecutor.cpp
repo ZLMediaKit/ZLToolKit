@@ -8,12 +8,14 @@
  * may be found in the AUTHORS file in the root of the source tree.
  */
 
-#include <memory>
-#include <atomic>
 #include "TaskExecutor.h"
+
+#include <atomic>
+#include <memory>
+
 #include "Poller/EventPoller.h"
-#include "Util/onceToken.h"
 #include "Util/TimeTicker.h"
+#include "Util/onceToken.h"
 
 using namespace std;
 
@@ -81,7 +83,7 @@ int ThreadLoadCounter::load() {
     if (totalTime == 0) {
         return 0;
     }
-    return (int) (totalRunTime * 100 / totalTime);
+    return (int)(totalRunTime * 100 / totalTime);
 }
 
 ////////////////////////////////////////////////////////////////////////////
@@ -94,8 +96,8 @@ void TaskExecutorInterface::sync(const TaskIn &task) {
     semaphore sem;
     auto ret = async([&]() {
         onceToken token(nullptr, [&]() {
-            //通过RAII原理防止抛异常导致不执行这句代码  [AUTO-TRANSLATED:206bd80e]
-            //Prevent this code from not being executed due to an exception being thrown through RAII principle
+            // 通过RAII原理防止抛异常导致不执行这句代码
+            // Prevent this code from not being executed due to an exception being thrown through RAII principle
             sem.post();
         });
         task();
@@ -109,8 +111,8 @@ void TaskExecutorInterface::sync_first(const TaskIn &task) {
     semaphore sem;
     auto ret = async_first([&]() {
         onceToken token(nullptr, [&]() {
-            //通过RAII原理防止抛异常导致不执行这句代码  [AUTO-TRANSLATED:206bd80e]
-            //Prevent this code from not being executed due to an exception being thrown through RAII principle
+            // 通过RAII原理防止抛异常导致不执行这句代码
+            // Prevent this code from not being executed due to an exception being thrown through RAII principle
             sem.post();
         });
         task();
@@ -166,18 +168,16 @@ vector<int> TaskExecutorGetterImp::getExecutorLoad() {
 }
 
 void TaskExecutorGetterImp::getExecutorDelay(const function<void(const vector<int> &)> &callback) {
-    std::shared_ptr<vector<int> > delay_vec = std::make_shared<vector<int>>(_threads.size());
+    std::shared_ptr<vector<int>> delay_vec = std::make_shared<vector<int>>(_threads.size());
     shared_ptr<void> finished(nullptr, [callback, delay_vec](void *) {
-        //此析构回调触发时，说明已执行完毕所有async任务  [AUTO-TRANSLATED:8adf8212]
-        //When this destructor callback is triggered, it means all async tasks have been executed
+        // 此析构回调触发时，说明已执行完毕所有async任务
+        // When this destructor callback is triggered, it means all async tasks have been executed
         callback((*delay_vec));
     });
     int index = 0;
     for (auto &th : _threads) {
         std::shared_ptr<Ticker> delay_ticker = std::make_shared<Ticker>();
-        th->async([finished, delay_vec, index, delay_ticker]() {
-            (*delay_vec)[index] = (int) delay_ticker->elapsedTime();
-        }, false);
+        th->async([finished, delay_vec, index, delay_ticker]() { (*delay_vec)[index] = (int)delay_ticker->elapsedTime(); }, false);
         ++index;
     }
 }
@@ -185,7 +185,7 @@ void TaskExecutorGetterImp::getExecutorDelay(const function<void(const vector<in
 using onGetExecutor = std::function<void(const TaskExecutor::Ptr &)>;
 class onGetExecutorCB {
 public:
-    onGetExecutorCB(onGetExecutor cb): _cb(std::move(cb)) {}
+    onGetExecutorCB(onGetExecutor cb) : _cb(std::move(cb)) {}
 
     void operator()(const TaskExecutor::Ptr &exe) {
         bool expected = false;
@@ -230,14 +230,14 @@ size_t TaskExecutorGetterImp::addPoller(const string &name, size_t size, int pri
         EventPoller::Ptr poller(new EventPoller(full_name), EventPoller::destroy);
         poller->runLoop(false, register_thread);
         poller->async([cpu_index, full_name, priority, enable_cpu_affinity]() {
-            // 设置线程优先级  [AUTO-TRANSLATED:2966f860]
-            //Set thread priority
+            // 设置线程优先级
+            // Set thread priority
             ThreadPool::setPriority((ThreadPool::Priority)priority);
-            // 设置线程名  [AUTO-TRANSLATED:f5eb4704]
-            //Set thread name
+            // 设置线程名
+            // Set thread name
             setThreadName(full_name.data());
-            // 设置cpu亲和性  [AUTO-TRANSLATED:ba213aed]
-            //Set CPU affinity
+            // 设置cpu亲和性
+            // Set CPU affinity
             if (enable_cpu_affinity) {
                 setThreadAffinity(cpu_index);
             }
@@ -247,4 +247,4 @@ size_t TaskExecutorGetterImp::addPoller(const string &name, size_t size, int pri
     return size;
 }
 
-}//toolkit
+} // namespace toolkit

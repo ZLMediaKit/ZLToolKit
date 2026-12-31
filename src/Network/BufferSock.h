@@ -12,20 +12,21 @@
 #define ZLTOOLKIT_BUFFERSOCK_H
 
 #if !defined(_WIN32)
-#include <sys/uio.h>
 #include <limits.h>
+#include <sys/uio.h>
 #endif
 #include <cassert>
+#include <functional>
 #include <memory>
 #include <string>
-#include <vector>
 #include <type_traits>
-#include <functional>
-#include "Util/util.h"
+#include <vector>
+
+#include "Buffer.h"
 #include "Util/List.h"
 #include "Util/ResourcePool.h"
+#include "Util/util.h"
 #include "sockutil.h"
-#include "Buffer.h"
 
 namespace toolkit {
 
@@ -42,7 +43,7 @@ public:
     char *data() const override;
     size_t size() const override;
     const struct sockaddr *sockaddr() const;
-    socklen_t  socklen() const;
+    socklen_t socklen() const;
 
 private:
     int _addr_len = 0;
@@ -62,11 +63,11 @@ public:
     virtual size_t count() = 0;
     virtual ssize_t send(int fd, int flags) = 0;
 
-    static Ptr create(List<std::pair<Buffer::Ptr, bool> > list, SendResult cb, bool is_udp);
+    static Ptr create(List<std::pair<Buffer::Ptr, bool>> list, SendResult cb, bool is_udp);
 
 private:
-    //对象个数统计  [AUTO-TRANSLATED:3b43e8c2]
-    //Object count statistics
+    // 对象个数统计
+    // Object count statistics
     ObjectStatistic<BufferList> _statistic;
 };
 
@@ -84,5 +85,5 @@ public:
     static Ptr create(bool is_udp, size_t packet_count, size_t buffer_capacity);
 };
 
-}
-#endif //ZLTOOLKIT_BUFFERSOCK_H
+} // namespace toolkit
+#endif // ZLTOOLKIT_BUFFERSOCK_H

@@ -35,7 +35,7 @@ void FdSet::fdSet(int fd) {
 }
 
 bool FdSet::isSet(int fd) {
-    return  FD_ISSET(fd, (fd_set *)_ptr);
+    return FD_ISSET(fd, (fd_set *)_ptr);
 }
 
 int zl_select(int cnt, FdSet *read, FdSet *write, FdSet *err, struct timeval *tv) {
@@ -43,10 +43,7 @@ int zl_select(int cnt, FdSet *read, FdSet *write, FdSet *err, struct timeval *tv
     rd = read ? read->_ptr : nullptr;
     wt = write ? write->_ptr : nullptr;
     er = err ? err->_ptr : nullptr;
-    return ::select(cnt, (fd_set *) rd, (fd_set *) wt, (fd_set *) er, tv);
+    return ::select(cnt, (fd_set *)rd, (fd_set *)wt, (fd_set *)er, tv);
 }
 
 } /* namespace toolkit */
-
-
-

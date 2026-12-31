@@ -10,114 +10,94 @@
 
 #include <csignal>
 #include <iostream>
+#include <list>
+
+#include "Thread/threadgroup.h"
+#include "Util/RingBuffer.h"
 #include "Util/logger.h"
 #include "Util/util.h"
-#include "Util/RingBuffer.h"
-#include "Thread/threadgroup.h"
-#include <list>
 
 using namespace std;
 using namespace toolkit;
 
-//环形缓存写线程退出标记  [AUTO-TRANSLATED:ceeb4c96]
+// 环形缓存写线程退出标记
 // Ring buffer write thread exit flag
 bool g_bExitWrite = false;
 
-//一个30个string对象的环形缓存  [AUTO-TRANSLATED:fee6a014]
+// 一个30个string对象的环形缓存
 // A ring buffer of 30 string objects
 RingBuffer<string>::Ptr g_ringBuf(new RingBuffer<string>(30));
 
-//写事件回调函数  [AUTO-TRANSLATED:19f6b6fa]
-// Write event callback function
-void onReadEvent(const string &str){
-    //读事件模式性  [AUTO-TRANSLATED:12cdd3a8]
-    // Read event mode
+// 读事件回调函数：收到数据时打印
+// Read event callback: print the received data
+void onReadEvent(const string &str) {
     DebugL << str;
 }
 
-//环形缓存销毁事件  [AUTO-TRANSLATED:7da356eb]
+// 环形缓存销毁事件
 // Ring buffer destruction event
-void onDetachEvent(){
+void onDetachEvent() {
     WarnL;
 }
 
-//写环形缓存任务  [AUTO-TRANSLATED:1467fea5]
+// 写环形缓存任务
 // Write ring buffer task
-void doWrite(){
+void doWrite() {
     int i = 0;
-    while(!g_bExitWrite){
-        //每隔100ms写一个数据到环形缓存  [AUTO-TRANSLATED:aedec620]
+    while (!g_bExitWrite) {
+        // 每隔100ms写一个数据到环形缓存
         // Write data to the ring buffer every 100ms
-        g_ringBuf->write(to_string(++i),true);
+        g_ringBuf->write(to_string(++i), true);
         usleep(100 * 1000);
     }
-
 }
 int main() {
-    //初始化日志  [AUTO-TRANSLATED:371bb4e5]
+    // 初始化日志
     // Initialize log
     Logger::Instance().add(std::make_shared<ConsoleChannel>());
     Logger::Instance().setWriter(std::make_shared<AsyncLogWriter>());
 
     auto poller = EventPollerPool::Instance().getPoller();
     RingBuffer<string>::RingReader::Ptr ringReader;
-    poller->sync([&](){
-        //从环形缓存获取一个读取器  [AUTO-TRANSLATED:c61b1c37]
+    poller->sync([&]() {
+        // 从环形缓存获取一个读取器
         // Get a reader from the ring buffer
         ringReader = g_ringBuf->attach(poller);
 
-        //设置读取事件  [AUTO-TRANSLATED:6d9e7c68]
+        // 设置读取事件
         // Set read event
-        ringReader->setReadCB([](const string &pkt){
-            onReadEvent(pkt);
-        });
+        ringReader->setReadCB([](const string &pkt) { onReadEvent(pkt); });
 
-        //设置环形缓存销毁事件  [AUTO-TRANSLATED:8fc24dc3]
+        // 设置环形缓存销毁事件
         // Set ring buffer destruction event
-        ringReader->setDetachCB([](){
-            onDetachEvent();
-        });
+        ringReader->setDetachCB([]() { onDetachEvent(); });
     });
-
 
     thread_group group;
-    //写线程  [AUTO-TRANSLATED:f91ceacd]
+    // 写线程
     // Write thread
-    group.create_thread([](){
-        doWrite();
-    });
+    group.create_thread([]() { doWrite(); });
 
-    //测试3秒钟  [AUTO-TRANSLATED:942e7c08]
+    // 测试3秒钟
     // Test for 3 seconds
     sleep(3);
 
-    //通知写线程退出  [AUTO-TRANSLATED:b2b2a2af]
+    // 通知写线程退出
     // Notify write thread to exit
     g_bExitWrite = true;
-    //等待写线程退出  [AUTO-TRANSLATED:8150eaf3]
+    // 等待写线程退出
     // Wait for write thread to exit
     group.join_all();
 
-    //释放环形缓冲，此时异步触发Detach事件  [AUTO-TRANSLATED:3aaaa2f4]
+    // 释放环形缓冲，此时异步触发Detach事件
     // Release ring buffer, triggering Detach event asynchronously
     g_ringBuf.reset();
-    //等待异步触发Detach事件  [AUTO-TRANSLATED:a6ea0f45]
+    // 等待异步触发Detach事件
     // Wait for asynchronous Detach event trigger
     sleep(1);
-    //消除对EventPoller对象的引用  [AUTO-TRANSLATED:4f22453d]
+    // 消除对EventPoller对象的引用
     // Remove reference to EventPoller object
     ringReader.reset();
     sleep(1);
     return 0;
 }
-
-
-
-
-
-
-
-
-
-
-

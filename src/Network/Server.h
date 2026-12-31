@@ -12,43 +12,44 @@
 #define ZLTOOLKIT_SERVER_H
 
 #include <unordered_map>
-#include "Util/mini.h"
+
 #include "Session.h"
+#include "Util/mini.h"
 
 namespace toolkit {
 
-// 全局的 Session 记录对象, 方便后面管理  [AUTO-TRANSLATED:1c2725cb]
-//Global Session record object, convenient for later management
-// 线程安全的  [AUTO-TRANSLATED:efbca605]
-//Thread-safe
+// 全局的 Session 记录对象, 方便后面管理
+// Global Session record object, convenient for later management
+// 线程安全的
+// Thread-safe
 class SessionMap : public std::enable_shared_from_this<SessionMap> {
 public:
     friend class SessionHelper;
     using Ptr = std::shared_ptr<SessionMap>;
 
-    //单例  [AUTO-TRANSLATED:8c2c95b4]
-    //Singleton
+    // 单例
+    // Singleton
     static SessionMap &Instance();
     ~SessionMap() = default;
 
-    //获取Session  [AUTO-TRANSLATED:08c6e0f2]
-    //Get Session
+    // 获取Session
+    // Get Session
     Session::Ptr get(const std::string &tag);
     void for_each_session(const std::function<void(const std::string &id, const Session::Ptr &session)> &cb);
 
 private:
     SessionMap() = default;
 
-    //移除Session  [AUTO-TRANSLATED:b6023f67]
-    //Remove Session
+    // 移除Session
+    // Remove Session
     bool del(const std::string &tag);
-    //添加Session  [AUTO-TRANSLATED:4bdf8277]
-    //Add Session
+    // 添加Session
+    // Add Session
     bool add(const std::string &tag, const Session::Ptr &session);
 
 private:
     std::mutex _mtx_session;
-    std::unordered_map<std::string, std::weak_ptr<Session> > _map_session;
+    std::unordered_map<std::string, std::weak_ptr<Session>> _map_session;
 };
 
 class Server;
@@ -73,10 +74,9 @@ private:
     std::weak_ptr<Server> _server;
 };
 
-// server 基类, 暂时仅用于剥离 SessionHelper 对 TcpServer 的依赖  [AUTO-TRANSLATED:2fe50ede]
-//Server base class, temporarily only used to decouple SessionHelper from TcpServer
-// 后续将 TCP 与 UDP 服务通用部分加到这里.  [AUTO-TRANSLATED:3d8429f3]
-//Later, the common parts of TCP and UDP services will be added here.
+// server 基类, 存放 TCP/UDP 服务的公共部分(poller), 供 TcpServer/UdpServer 继承
+// Server base class holding the parts shared by TCP and UDP servers (the poller),
+// inherited by TcpServer and UdpServer
 class Server : public std::enable_shared_from_this<Server>, public mINI {
 public:
     using Ptr = std::shared_ptr<Server>;

@@ -11,28 +11,30 @@
 #ifndef UTIL_UTIL_H_
 #define UTIL_UTIL_H_
 
-#include <ctime>
+#include <atomic>
 #include <cstdio>
 #include <cstring>
+#include <ctime>
 #include <memory>
-#include <string>
 #include <sstream>
-#include <vector>
-#include <atomic>
+#include <string>
 #include <unordered_map>
+#include <vector>
+
 #include "function_traits.h"
 #include "onceToken.h"
 #if defined(_WIN32)
 #undef FD_SETSIZE
-//修改默认64为1024路  [AUTO-TRANSLATED:90567e14]
-//Modify the default 64 to 1024 paths
+// 修改默认64为1024路
+// Modify the default 64 to 1024 paths
 #define FD_SETSIZE 1024
 #include <winsock2.h>
-#pragma comment (lib,"WS2_32")
+#pragma comment(lib, "WS2_32")
 #else
-#include <unistd.h>
 #include <sys/time.h>
 #include <sys/types.h>
+#include <unistd.h>
+
 #include <cstddef>
 #endif // defined(_WIN32)
 
@@ -43,14 +45,16 @@
 #elif TARGET_OS_IPHONE
 #define OS_IPHONE
 #endif
-#endif //__APPLE__
+#endif // __APPLE__
 
+// clang-format off
 #define INSTANCE_IMP(class_name, ...) \
 class_name &class_name::Instance() { \
     static std::shared_ptr<class_name> s_instance(new class_name(__VA_ARGS__)); \
     static class_name &s_instance_ref = *s_instance; \
     return s_instance_ref; \
 }
+// clang-format on
 
 namespace toolkit {
 
@@ -59,30 +63,29 @@ class _StrPrinter : public std::string {
 public:
     _StrPrinter() {}
 
-    template<typename T>
-    _StrPrinter& operator <<(T && data) {
+    template <typename T>
+    _StrPrinter &operator<<(T &&data) {
         _stream << std::forward<T>(data);
         this->std::string::operator=(_stream.str());
         return *this;
     }
 
-    std::string operator <<(std::ostream&(*f)(std::ostream&)) const {
-        return *this;
-    }
+    std::string operator<<(std::ostream &(*f)(std::ostream &)) const { return *this; }
 
 private:
     std::stringstream _stream;
 };
 
-//禁止拷贝基类  [AUTO-TRANSLATED:a4ca4dcb]
-//Prohibit copying of base classes
+// 禁止拷贝基类
+// Prohibit copying of base classes
 class noncopyable {
 protected:
     noncopyable() {}
     ~noncopyable() {}
+
 private:
-    //禁止拷贝  [AUTO-TRANSLATED:e8af72e3]
-    //Prohibit copying
+    // 禁止拷贝
+    // Prohibit copying
     noncopyable(const noncopyable &that) = delete;
     noncopyable(noncopyable &&that) = delete;
     noncopyable &operator=(const noncopyable &that) = delete;
@@ -90,6 +93,7 @@ private:
 };
 
 #ifndef CLASS_FUNC_TRAITS
+// clang-format off
 #define CLASS_FUNC_TRAITS(func_name) \
 template<typename T, typename ... ARGS> \
 constexpr bool Has_##func_name(decltype(&T::on##func_name) /*unused*/) { \
@@ -110,11 +114,12 @@ template<typename T, typename ... ARGS>\
 static typename function_traits<decltype(&T::on##func_name)>::return_type InvokeFunc_##func_name(typename std::enable_if<Has_##func_name<T, ARGS...>(nullptr), T>::type &obj, ARGS ...args) {\
     return obj.on##func_name(std::forward<ARGS>(args)...);\
 }
-#endif //CLASS_FUNC_TRAITS
+// clang-format on
+#endif // CLASS_FUNC_TRAITS
 
 #ifndef CLASS_FUNC_INVOKE
 #define CLASS_FUNC_INVOKE(T, obj, func_name, ...) InvokeFunc_##func_name<T>(obj, ##__VA_ARGS__)
-#endif //CLASS_FUNC_INVOKE
+#endif // CLASS_FUNC_INVOKE
 
 CLASS_FUNC_TRAITS(Destory)
 CLASS_FUNC_TRAITS(Create)
@@ -123,11 +128,10 @@ CLASS_FUNC_TRAITS(Create)
  * 对象安全的构建和析构,构建后执行onCreate函数,析构前执行onDestory函数
  * 在函数onCreate和onDestory中可以执行构造或析构中不能调用的方法，比如说shared_from_this或者虚函数
  * @warning onDestory函数确保参数个数为0；否则会被忽略调用
- * Object-safe construction and destruction, execute the onCreate function after construction, and execute the onDestroy function before destruction
- * Methods that cannot be called during construction or destruction, such as shared_from_this or virtual functions, can be executed in the onCreate and onDestroy functions
- * @warning The onDestroy function must have 0 parameters; otherwise, it will be ignored
- 
- * [AUTO-TRANSLATED:54ef34ac]
+ * Object-safe construction and destruction, execute the onCreate function after construction, and execute the onDestory function before destruction
+ * Methods that cannot be called during construction or destruction, such as shared_from_this or virtual functions, can be executed in the onCreate and
+ onDestory functions
+ * @warning The onDestory function must have 0 parameters; otherwise, it will be ignored
  */
 class Creator {
 public:
@@ -135,18 +139,16 @@ public:
      * 创建对象，用空参数执行onCreate和onDestory函数
      * @param args 对象构造函数参数列表
      * @return args对象的智能指针
-     * Create an object, execute onCreate and onDestroy functions with empty parameters
+     * Create an object, execute onCreate and onDestory functions with empty parameters
      * @param args List of parameters for the object's constructor
      * @return Smart pointer to the args object
-     
-     * [AUTO-TRANSLATED:c6c90c2b]
      */
-    template<typename C, typename ...ArgsType>
+    template <typename C, typename... ArgsType>
     static std::shared_ptr<C> create(ArgsType &&...args) {
         std::shared_ptr<C> ret(new C(std::forward<ArgsType>(args)...), [](C *ptr) {
             try {
                 CLASS_FUNC_INVOKE(C, *ptr, Destory);
-            } catch (std::exception &ex){
+            } catch (std::exception &ex) {
                 onDestoryException(typeid(C), ex);
             }
             delete ptr;
@@ -162,17 +164,16 @@ public:
      * @return args对象的智能指针
      * Create an object, execute the onCreate function with specified parameters
      * @param args List of parameters for the object's onCreate function
-     * @warning The type and number of args parameters must match the type of the onCreate function (default parameters cannot be ignored), otherwise it will be ignored due to template matching failure
+     * @warning The type and number of args parameters must match the type of the onCreate function (default parameters cannot be ignored), otherwise it will be
+     ignored due to template matching failure
      * @return Smart pointer to the args object
-     
-     * [AUTO-TRANSLATED:bd672150]
      */
-    template<typename C, typename ...ArgsType>
+    template <typename C, typename... ArgsType>
     static std::shared_ptr<C> create2(ArgsType &&...args) {
         std::shared_ptr<C> ret(new C(), [](C *ptr) {
             try {
                 CLASS_FUNC_INVOKE(C, *ptr, Destory);
-            } catch (std::exception &ex){
+            } catch (std::exception &ex) {
                 onDestoryException(typeid(C), ex);
             }
             delete ptr;
@@ -190,108 +191,104 @@ private:
 };
 
 template <class C>
-class ObjectStatistic{
+class ObjectStatistic {
 public:
-    ObjectStatistic(){
-        ++getCounter();
-    }
+    ObjectStatistic() { ++getCounter(); }
 
-    ~ObjectStatistic(){
-        --getCounter();
-    }
+    ~ObjectStatistic() { --getCounter(); }
 
-    static size_t count(){
-        return getCounter().load();
-    }
+    static size_t count() { return getCounter().load(); }
 
 private:
-    static std::atomic<size_t> & getCounter();
+    static std::atomic<size_t> &getCounter();
 };
 
+// clang-format off
 #define StatisticImp(Type)  \
     template<> \
     std::atomic<size_t>& ObjectStatistic<Type>::getCounter(){ \
         static std::atomic<size_t> instance(0); \
         return instance; \
     }
+// clang-format on
 
 class AssertFailedException : public std::runtime_error {
 public:
-    template<typename ...T>
-    AssertFailedException(T && ...args) : std::runtime_error(std::forward<T>(args)...) {}
+    template <typename... T>
+    AssertFailedException(T &&...args) : std::runtime_error(std::forward<T>(args)...) {}
 };
 
 std::string makeRandStr(int sz, bool printable = true);
 uint64_t makeRandNum();
 std::string makeUuidStr();
 std::string hexdump(const void *buf, size_t len);
-std::string hexmem(const void* buf, size_t len);
+std::string hexmem(const void *buf, size_t len);
 std::string exePath(bool isExe = true);
 std::string exeDir(bool isExe = true);
 std::string exeName(bool isExe = true);
 
-std::vector<std::string> split(const std::string& s, const char *delim);
-//去除前后的空格、回车符、制表符...  [AUTO-TRANSLATED:7c50cbc8]
-//Remove leading and trailing spaces, line breaks, tabs...
-std::string& trim(std::string &s,const std::string &chars=" \r\n\t");
-std::string trim(std::string &&s,const std::string &chars=" \r\n\t");
-// string转小写  [AUTO-TRANSLATED:bf92618b]
-//Convert string to lowercase
+std::vector<std::string> split(const std::string &s, const char *delim);
+// 去除前后的空格、回车符、制表符...
+// Remove leading and trailing spaces, line breaks, tabs...
+std::string &trim(std::string &s, const std::string &chars = " \r\n\t");
+std::string trim(std::string &&s, const std::string &chars = " \r\n\t");
+// string转小写
+// Convert string to lowercase
 std::string &strToLower(std::string &str);
 std::string strToLower(std::string &&str);
-// string转大写  [AUTO-TRANSLATED:0197b884]
-//Convert string to uppercase
+// string转大写
+// Convert string to uppercase
 std::string &strToUpper(std::string &str);
 std::string strToUpper(std::string &&str);
-//替换子字符串  [AUTO-TRANSLATED:cbacb116]
-//Replace substring
-void replace(std::string &str, const std::string &old_str, const std::string &new_str, std::string::size_type b_pos = 0) ;
-//判断是否为ip  [AUTO-TRANSLATED:288e7a54]
-//Determine if it's an IP
+// 替换子字符串
+// Replace substring
+void replace(std::string &str, const std::string &old_str, const std::string &new_str, std::string::size_type b_pos = 0);
+// 判断是否为ip
+// Determine if it's an IP
 bool isIP(const char *str);
-//字符串是否以xx开头  [AUTO-TRANSLATED:585cf826]
-//Check if a string starts with xx
+// 字符串是否以xx开头
+// Check if a string starts with xx
 bool start_with(const std::string &str, const std::string &substr);
-//字符串是否以xx结尾  [AUTO-TRANSLATED:50cc80d7]
-//Check if a string ends with xx
+// 字符串是否以xx结尾
+// Check if a string ends with xx
 bool end_with(const std::string &str, const std::string &substr);
-//拼接格式字符串  [AUTO-TRANSLATED:2f902ef7]
-//Concatenate format string
-template<typename... Args>
+// 拼接格式字符串
+// Concatenate format string
+template <typename... Args>
 std::string str_format(const std::string &format, Args... args) {
 
     // Calculate the buffer size
-    auto size_buf = snprintf(nullptr, 0, format.c_str(), args ...) + 1;
+    auto size_buf = snprintf(nullptr, 0, format.c_str(), args...) + 1;
     // Allocate the buffer
 #if __cplusplus >= 201703L
     // C++17
     auto buf = std::make_unique<char[]>(size_buf);
 #else
     // C++11
-    std:: unique_ptr<char[]> buf(new(std::nothrow) char[size_buf]);
+    std::unique_ptr<char[]> buf(new (std::nothrow) char[size_buf]);
 #endif
     // Check if the allocation is successful
     if (buf == nullptr) {
         return {};
     }
     // Fill the buffer with formatted string
-    auto result = snprintf(buf.get(), size_buf, format.c_str(), args ...);
+    auto result = snprintf(buf.get(), size_buf, format.c_str(), args...);
     // Return the formatted string
     return std::string(buf.get(), buf.get() + result);
 }
 
 #ifndef bzero
-#define bzero(ptr,size)  memset((ptr),0,(size));
-#endif //bzero
+#define bzero(ptr, size) memset((ptr), 0, (size));
+#endif // bzero
 
 #if defined(ANDROID)
 template <typename T>
-std::string to_string(T value){
-    std::ostringstream os ;
-    os <<  std::forward<T>(value);
-    return os.str() ;
+std::string to_string(T value) {
+    std::ostringstream os;
+    os << std::forward<T>(value);
+    return os.str();
 }
-#endif//ANDROID
+#endif // ANDROID
 
 #if defined(_WIN32)
 int gettimeofday(struct timeval *tp, void *tzp);
@@ -302,7 +299,7 @@ int asprintf(char **strp, const char *fmt, ...);
 const char *strcasestr(const char *big, const char *little);
 
 #if !defined(strcasecmp)
-    #define strcasecmp _stricmp
+#define strcasecmp _stricmp
 #endif
 
 #if !defined(strncasecmp)
@@ -310,13 +307,13 @@ const char *strcasestr(const char *big, const char *little);
 #endif
 
 #ifndef ssize_t
-    #ifdef _WIN64
-        #define ssize_t int64_t
-    #else
-        #define ssize_t int32_t
-    #endif
+#ifdef _WIN64
+#define ssize_t int64_t
+#else
+#define ssize_t int32_t
 #endif
-#endif //WIN32
+#endif
+#endif // WIN32
 
 /**
  * 获取时间差, 返回值单位为秒, 已包含夏令时修正
@@ -332,28 +329,28 @@ const char *strcasestr(const char *big, const char *little);
  * restart, a moment before the table is converted with its first segment and one beyond it
  * with the last; a call made before the static initialization of this library (while global
  * objects of other translation units are being constructed) gets the UTC placeholder 0
- 
- * [AUTO-TRANSLATED:43d2403a]
  */
 long getGMTOff();
 
 /**
- * 获取1970年至今的毫秒数
+ * 获取毫秒数：system_time为true时返回1970年至今的毫秒数(系统时间可回退)，
+ * 否则返回程序启动以来累计的流逝毫秒数(不可回退)
  * @param system_time 是否为系统时间(系统时间可以回退),否则为程序启动时间(不可回退)
- * Get the number of milliseconds since 1970
+ * Get a millisecond count: with system_time true it is the milliseconds since 1970 (the system
+ * time can be rolled back), otherwise it is the elapsed milliseconds accumulated since program
+ * start up (cannot be rolled back)
  * @param system_time Whether it's system time (system time can be rolled back), otherwise it's program startup time (cannot be rolled back)
- 
- * [AUTO-TRANSLATED:9857bfbe]
  */
 uint64_t getCurrentMillisecond(bool system_time = false);
 
 /**
- * 获取1970年至今的微秒数
+ * 获取微秒数：system_time为true时返回1970年至今的微秒数(系统时间可回退)，
+ * 否则返回程序启动以来累计的流逝微秒数(不可回退)
  * @param system_time 是否为系统时间(系统时间可以回退),否则为程序启动时间(不可回退)
- * Get the number of microseconds since 1970
+ * Get a microsecond count: with system_time true it is the microseconds since 1970 (the system
+ * time can be rolled back), otherwise it is the elapsed microseconds accumulated since program
+ * start up (cannot be rolled back)
  * @param system_time Whether it's system time (system time can be rolled back), otherwise it's program startup time (cannot be rolled back)
- 
- * [AUTO-TRANSLATED:e4bed7e3]
  */
 uint64_t getCurrentMicrosecond(bool system_time = false);
 
@@ -364,10 +361,8 @@ uint64_t getCurrentMicrosecond(bool system_time = false);
  * Get time string
  * @param fmt Time format, e.g. %Y-%m-%d %H:%M:%S
  * @return Time string
- 
- * [AUTO-TRANSLATED:444636ec]
  */
-std::string getTimeStr(const char *fmt,time_t time = 0);
+std::string getTimeStr(const char *fmt, time_t time = 0);
 
 /**
  * 根据unix时间戳获取本地时间
@@ -384,24 +379,18 @@ std::string getTimeStr(const char *fmt,time_t time = 0);
  *         fork()ed child process
  * @param sec Unix timestamp
  * @return tm structure
- 
- * [AUTO-TRANSLATED:22a03a5b]
  */
 struct tm getLocalTime(time_t sec);
 
 /**
  * 设置线程名
  * Set thread name
- 
- * [AUTO-TRANSLATED:d0bcbcdc]
  */
 void setThreadName(const char *name);
 
 /**
  * 获取线程名
  * Get thread name
- 
- * [AUTO-TRANSLATED:99245fec]
  */
 std::string getThreadName();
 
@@ -412,29 +401,23 @@ std::string getThreadName();
  * Set current thread CPU affinity
  * @param i CPU index, if -1, cancel CPU affinity
  * @return Whether successful, currently only supports Linux
- 
- * [AUTO-TRANSLATED:9b3d6a83]
  */
 bool setThreadAffinity(int i);
 
 /**
  * 根据typeid(class).name()获取类名
  * Get class name based on typeid(class).name()
- 
- * [AUTO-TRANSLATED:7ac66c58]
  */
 std::string demangle(const char *mangled);
 
 /**
  * 获取环境变量内容，以'$'开头
  * Get environment variable content, starting with '$'
- 
- * [AUTO-TRANSLATED:c2c1689d]
  */
 std::string getEnv(const std::string &key);
 
-// 可以保存任意的对象  [AUTO-TRANSLATED:e7c40bad]
-//Can store any object
+// 可以保存任意的对象
+// Can store any object
 class Any {
 public:
     using Ptr = std::shared_ptr<Any>;
@@ -539,12 +522,12 @@ public:
     }
 
 private:
-    const std::type_info* _type = nullptr;
+    const std::type_info *_type = nullptr;
     std::shared_ptr<void> _data;
 };
 
-// 用于保存一些外加属性  [AUTO-TRANSLATED:cfbc20a3]
-//Used to store some additional properties
+// 用于保存一些外加属性
+// Used to store some additional properties
 class AnyStorage : public std::unordered_map<std::string, Any> {
 public:
     AnyStorage() = default;
@@ -565,19 +548,25 @@ public:
     using enable_if_not_this = typename std::enable_if<!std::is_same<this_type, typename std::decay<F>::type>::value, typename std::decay<F>::type>::type;
 
     R operator()(ArgTypes... args) const {
-        onceToken token([&]() { _doing = true; checkUpdate(); }, [&]() { checkUpdate(); _doing = false; });
+        onceToken token(
+            [&]() {
+                _doing = true;
+                checkUpdate();
+            },
+            [&]() {
+                checkUpdate();
+                _doing = false;
+            });
         if (!_impl) {
             throw std::invalid_argument("try to invoke a empty functional");
         }
         return _impl(std::forward<ArgTypes>(args)...);
     }
 
-    function_safe(std::nullptr_t) {
-        update(func{});
-    }
+    function_safe(std::nullptr_t) { update(func {}); }
 
     function_safe &operator=(std::nullptr_t) {
-        update(func{});
+        update(func {});
         return *this;
     }
 
@@ -627,7 +616,7 @@ private:
     mutable func _impl;
 };
 
-}  // namespace toolkit
+} // namespace toolkit
 
 #ifdef __cplusplus
 extern "C" {

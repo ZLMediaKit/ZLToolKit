@@ -9,6 +9,7 @@
  */
 
 #include "Kcp.h"
+
 #include "Util/Byte.hpp"
 
 using namespace std;
@@ -44,21 +45,21 @@ bool KcpHeader::loadHeaderFromData(const char *data, size_t len) {
     }
 
     int offset = 0;
-    _conv = Byte::Get4BytesLE((const uint8_t*)data, 0);
+    _conv = Byte::Get4BytesLE((const uint8_t *)data, 0);
     offset += 4;
-    _cmd = (Cmd)Byte::Get1Byte((const uint8_t*)data, offset);
+    _cmd = (Cmd)Byte::Get1Byte((const uint8_t *)data, offset);
     offset += 1;
-    _frg = Byte::Get1Byte((const uint8_t*)data, offset);
+    _frg = Byte::Get1Byte((const uint8_t *)data, offset);
     offset += 1;
-    _wnd = Byte::Get2BytesLE((const uint8_t*)data, offset);
+    _wnd = Byte::Get2BytesLE((const uint8_t *)data, offset);
     offset += 2;
-    _ts = Byte::Get4BytesLE((const uint8_t*)data, offset);
+    _ts = Byte::Get4BytesLE((const uint8_t *)data, offset);
     offset += 4;
-    _sn = Byte::Get4BytesLE((const uint8_t*)data, offset);
+    _sn = Byte::Get4BytesLE((const uint8_t *)data, offset);
     offset += 4;
-    _una = Byte::Get4BytesLE((const uint8_t*)data, offset);
+    _una = Byte::Get4BytesLE((const uint8_t *)data, offset);
     offset += 4;
-    _len = Byte::Get4BytesLE((const uint8_t*)data, offset);
+    _len = Byte::Get4BytesLE((const uint8_t *)data, offset);
 
     return true;
 }
@@ -70,31 +71,30 @@ bool KcpHeader::storeHeaderToData(char *buf, size_t size) {
     }
     char *ptr = buf;
     int offset = 0;
-    Byte::Set4BytesLE((uint8_t*)buf, offset, _conv);
+    Byte::Set4BytesLE((uint8_t *)buf, offset, _conv);
     offset += 4;
-    Byte::Set1Byte((uint8_t*)buf, offset, (uint8_t)_cmd);
+    Byte::Set1Byte((uint8_t *)buf, offset, (uint8_t)_cmd);
     offset += 1;
-    Byte::Set1Byte((uint8_t*)buf, offset, _frg);
+    Byte::Set1Byte((uint8_t *)buf, offset, _frg);
     offset += 1;
-    Byte::Set2BytesLE((uint8_t*)buf, offset, _wnd);
+    Byte::Set2BytesLE((uint8_t *)buf, offset, _wnd);
     offset += 2;
-    Byte::Set4BytesLE((uint8_t*)buf, offset, _ts);
+    Byte::Set4BytesLE((uint8_t *)buf, offset, _ts);
     offset += 4;
-    Byte::Set4BytesLE((uint8_t*)buf, offset, _sn);
+    Byte::Set4BytesLE((uint8_t *)buf, offset, _sn);
     offset += 4;
-    Byte::Set4BytesLE((uint8_t*)buf, offset, _una);
+    Byte::Set4BytesLE((uint8_t *)buf, offset, _una);
     offset += 4;
-    Byte::Set4BytesLE((uint8_t*)buf, offset, _len);
+    Byte::Set4BytesLE((uint8_t *)buf, offset, _len);
 
     return true;
 }
 
 ////////////  KcpPacket //////////////////////////
 
-KcpPacket::~KcpPacket() {
-}
+KcpPacket::~KcpPacket() {}
 
-KcpPacket::Ptr KcpPacket::parse(const char* data, size_t len) {
+KcpPacket::Ptr KcpPacket::parse(const char *data, size_t len) {
     auto packet = std::make_shared<KcpPacket>();
     if (packet->loadFromData(data, len)) {
         return packet;
@@ -127,15 +127,14 @@ bool KcpPacket::storeToData() {
 KcpTransport::KcpTransport(bool server_mode) {
     _server_mode = server_mode;
     if (!server_mode) {
-        //客户端 conv 随机生成
+        // 客户端 conv 随机生成
         _conv = makeRandNum();
         _conv_init = true;
     }
     _buffer_pool = BufferRaw::create(_mtu);
 }
 
-KcpTransport::KcpTransport(bool server_mode, const EventPoller::Ptr &poller) 
-: KcpTransport(server_mode) {
+KcpTransport::KcpTransport(bool server_mode, const EventPoller::Ptr &poller) : KcpTransport(server_mode) {
     _poller = poller ? poller : EventPollerPool::Instance().getPoller();
 }
 
@@ -143,7 +142,7 @@ KcpTransport::~KcpTransport() {
     update();
 }
 
-ssize_t KcpTransport::send(const Buffer::Ptr& buf, bool flush) {
+ssize_t KcpTransport::send(const Buffer::Ptr &buf, bool flush) {
     if (!_timer) {
         startTimer();
     }
@@ -159,44 +158,45 @@ ssize_t KcpTransport::send(const Buffer::Ptr& buf, bool flush) {
     }
 
     if (size >= _mss * IKCP_WND_RCV) {
-        WarnL << "size : "<< size << "over size, send fail";
-        //分片过大,拒绝发送
+        WarnL << "size : " << size << "over size, send fail";
+        // 分片过大,拒绝发送
         return -1;
     }
 
     auto cache = BufferRaw::create(size);
     cache->assign(buf->data(), size);
 
-    _poller->async([=] {
-        auto data = cache->data();
-        auto leftLen = size;
-        auto extendLen = mergeSendQueue(data, leftLen);
-        data += extendLen;
-        leftLen -= extendLen;
+    _poller->async(
+        [=] {
+            auto data = cache->data();
+            auto leftLen = size;
+            auto extendLen = mergeSendQueue(data, leftLen);
+            data += extendLen;
+            leftLen -= extendLen;
 
-        // fragment
-        int count = (leftLen + _mss - 1) / _mss;
-        for (int i = 0; i < count; i++) {
-            auto len = std::min<size_t>(leftLen, _mss);
-            auto packet = std::make_shared<KcpDataPacket>(_conv, len);
-            memcpy(packet->getPayloadData(), data, len);
-            packet->setFrg(!_stream? (count - i - 1) : 0);
-            _snd_queue.push_back(packet);
+            // fragment
+            int count = (leftLen + _mss - 1) / _mss;
+            for (int i = 0; i < count; i++) {
+                auto len = std::min<size_t>(leftLen, _mss);
+                auto packet = std::make_shared<KcpDataPacket>(_conv, len);
+                memcpy(packet->getPayloadData(), data, len);
+                packet->setFrg(!_stream ? (count - i - 1) : 0);
+                _snd_queue.push_back(packet);
 
-            data += len;
-            leftLen -= len;
-        }
+                data += len;
+                leftLen -= len;
+            }
 
-        if (flush) {
-            update();
-            // sendSendQueue();
-        }
-
-    }, true);
+            if (flush) {
+                update();
+                // sendSendQueue();
+            }
+        },
+        true);
     return size;
 }
 
-void KcpTransport::input(const Buffer::Ptr& buf) {
+void KcpTransport::input(const Buffer::Ptr &buf) {
     if (!_timer) {
         startTimer();
     }
@@ -204,94 +204,88 @@ void KcpTransport::input(const Buffer::Ptr& buf) {
     auto cache = BufferRaw::create(buf->size());
     cache->assign(buf->data(), buf->size());
 
-    _poller->async([=] {
-        // DebugL << hexdump(cache->data(), cache->size());
+    _poller->async(
+        [=] {
+            // DebugL << hexdump(cache->data(), cache->size());
 
-        auto data = cache->data();
-        auto size = cache->size();
-        uint32_t current = getCurrent();
-        uint32_t prev_una = _snd_una;
-        uint32_t maxack = 0;
-        uint32_t latest_ts = 0;
-        bool fastAckFlag = false;
-        bool hasData = false;
+            auto data = cache->data();
+            auto size = cache->size();
+            uint32_t current = getCurrent();
+            uint32_t prev_una = _snd_una;
+            uint32_t maxack = 0;
+            uint32_t latest_ts = 0;
+            bool fastAckFlag = false;
+            bool hasData = false;
 
-        while (size) {
-            auto packet = KcpPacket::parse(data, size);
-            if (!packet) {
-                WarnL << "parse kcp packet fail";
-                break;
-            }
-            data += packet->size();
-            size -= packet->size();
-            if (!_conv_init) {
-                _conv = packet->getConv();
-                _conv_init = true;
-            } else {
-                if (_conv != packet->getConv()) {
-                    WarnL << "_conv check fail, skip this packet";
-                    continue;
+            while (size) {
+                auto packet = KcpPacket::parse(data, size);
+                if (!packet) {
+                    WarnL << "parse kcp packet fail";
+                    break;
                 }
-            }
-
-            auto cmd = packet->getCmd();
-            if (cmd != KcpHeader::Cmd::CMD_PUSH && cmd != KcpHeader::Cmd::CMD_ACK &&
-                cmd != KcpHeader::Cmd::CMD_WASK && cmd != KcpHeader::Cmd::CMD_WINS) {
-                WarnL << "unknow cmd: " << (uint8_t)cmd;
-                continue;
-            }
-
-            handleAnyPacket(packet);
-
-            switch (cmd) {
-                case KcpHeader::Cmd::CMD_ACK: {
-                    auto sn = packet->getSn();
-                    auto ts = packet->getTs();
-                    handleCmdAck(packet, current);
-                    if (!fastAckFlag) {
-                        fastAckFlag = true;
-                        maxack = sn;
-                        latest_ts = ts;
-                    } else {
-                        if (sn > maxack) {
-                            if (!_fastack_conserve || ts > latest_ts) {
-                                //激进模式
-                                maxack = sn;
-                                latest_ts = ts;
-                            }
-                        }
+                data += packet->size();
+                size -= packet->size();
+                if (!_conv_init) {
+                    _conv = packet->getConv();
+                    _conv_init = true;
+                } else {
+                    if (_conv != packet->getConv()) {
+                        WarnL << "_conv check fail, skip this packet";
+                        continue;
                     }
                 }
-                    break;
-                case KcpHeader::Cmd::CMD_PUSH:
-                    handleCmdPush(packet);
-                    hasData = true;
-                    break;
-                case KcpHeader::Cmd::CMD_WASK:
-                    _probe |= IKCP_ASK_TELL;
-                    break;
-                case KcpHeader::Cmd::CMD_WINS:
-                    break;
-                default:
-                    WarnL << "unknow cmd: " << (uint32_t)cmd;
-                    break;
+
+                auto cmd = packet->getCmd();
+                if (cmd != KcpHeader::Cmd::CMD_PUSH && cmd != KcpHeader::Cmd::CMD_ACK && cmd != KcpHeader::Cmd::CMD_WASK && cmd != KcpHeader::Cmd::CMD_WINS) {
+                    WarnL << "unknow cmd: " << (uint8_t)cmd;
+                    continue;
+                }
+
+                handleAnyPacket(packet);
+
+                switch (cmd) {
+                    case KcpHeader::Cmd::CMD_ACK: {
+                        auto sn = packet->getSn();
+                        auto ts = packet->getTs();
+                        handleCmdAck(packet, current);
+                        if (!fastAckFlag) {
+                            fastAckFlag = true;
+                            maxack = sn;
+                            latest_ts = ts;
+                        } else {
+                            if (sn > maxack) {
+                                if (!_fastack_conserve || ts > latest_ts) {
+                                    // 激进模式
+                                    maxack = sn;
+                                    latest_ts = ts;
+                                }
+                            }
+                        }
+                    } break;
+                    case KcpHeader::Cmd::CMD_PUSH:
+                        handleCmdPush(packet);
+                        hasData = true;
+                        break;
+                    case KcpHeader::Cmd::CMD_WASK: _probe |= IKCP_ASK_TELL; break;
+                    case KcpHeader::Cmd::CMD_WINS: break;
+                    default: WarnL << "unknow cmd: " << (uint32_t)cmd; break;
+                }
             }
-        }
 
-        if (fastAckFlag) {
-            updateFastAck(maxack, latest_ts);
-        }
+            if (fastAckFlag) {
+                updateFastAck(maxack, latest_ts);
+            }
 
-        if (_snd_una > prev_una) {
-            //有新的应答,尝试增大拥塞窗口
-            increaseCwnd();
-        }
+            if (_snd_una > prev_una) {
+                // 有新的应答,尝试增大拥塞窗口
+                increaseCwnd();
+            }
 
-        if (hasData) {
-            onData();
-        }
-
-    }, true);
+            if (hasData) {
+                onData();
+            }
+        },
+        true);
 
     return;
 }
@@ -302,15 +296,18 @@ void KcpTransport::startTimer() {
     }
 
     std::weak_ptr<KcpTransport> weak_self = std::static_pointer_cast<KcpTransport>(shared_from_this());
-    float interval = float(_interval)/ 1000.0;
-    _timer = std::make_shared<Timer>(interval, [weak_self]() -> bool {
-        auto strong_self = weak_self.lock();
-        if (!strong_self) {
-            return false;
-        }
-        strong_self->update();
-        return true;
-    }, _poller);
+    float interval = float(_interval) / 1000.0;
+    _timer = std::make_shared<Timer>(
+        interval,
+        [weak_self]() -> bool {
+            auto strong_self = weak_self.lock();
+            if (!strong_self) {
+                return false;
+            }
+            strong_self->update();
+            return true;
+        },
+        _poller);
     return;
 }
 
@@ -320,7 +317,7 @@ void KcpTransport::onData() {
     sortRecvBuf();
 
     if (_rcv_queue.size() >= _rcv_wnd) {
-        //接受队列当前超过接收窗口大小
+        // 接受队列当前超过接收窗口大小
         fastRecover = true;
     }
 
@@ -356,7 +353,7 @@ int KcpTransport::peeksize() {
         return 0;
     }
 
-    //分包数据还没发送完全
+    // 分包数据还没发送完全
     if (_rcv_queue.size() < _rcv_queue.front()->getFrg() + 1) {
         return 0;
     }
@@ -376,9 +373,9 @@ int KcpTransport::peeksize() {
 // move available data from rcv_buf -> rcv_queue
 void KcpTransport::sortRecvBuf() {
 #if 0
-    //直送应用层,不考虑接受队列满的情况
+    // 直送应用层,不考虑接受队列满的情况
     if (_rcv_queue.size() >= _rcv_wnd) {
-        //接收队列满
+        // 接收队列满
         return;
     }
 #endif
@@ -386,8 +383,8 @@ void KcpTransport::sortRecvBuf() {
     while (!_rcv_buf.empty()) {
         auto packet = _rcv_buf.front();
         if (packet->getSn() == _rcv_nxt) {
-            //接收缓存中序号正确,且接受队列窗口足够
-            //将接收缓存中的包转到接受队列中
+            // 接收缓存中序号正确,且接受队列窗口足够
+            // 将接收缓存中的包转到接受队列中
             _rcv_buf.pop_front();
             _rcv_queue.push_back(packet);
             _rcv_nxt++;
@@ -447,7 +444,7 @@ size_t KcpTransport::mergeSendQueue(const char *buffer, size_t len) {
         return 0;
     }
 
-    //发送队列没有数据,不用合并
+    // 发送队列没有数据,不用合并
     if (_snd_queue.empty()) {
         return 0;
     }
@@ -455,7 +452,7 @@ size_t KcpTransport::mergeSendQueue(const char *buffer, size_t len) {
     auto packet = _snd_queue.front();
     size_t oldLen = packet->getLen();
     if (oldLen >= _mss) {
-        //前一个包已经达到_mss长度,不允许合并
+        // 前一个包已经达到_mss长度,不允许合并
         return 0;
     }
 
@@ -473,7 +470,7 @@ void KcpTransport::updateRtt(int32_t rtt) {
     }
 
     int32_t rto = 0;
-    //Jacobson/Karels RTT估算算法
+    // Jacobson/Karels RTT估算算法
     if (_rx_srtt == 0) {
         _rx_srtt = rtt;
         _rx_rttval = rtt / 2;
@@ -505,7 +502,7 @@ void KcpTransport::dropCacheByUna(uint32_t una) {
         _snd_buf.pop_front();
     }
 
-    _snd_una = _snd_buf.empty()? _snd_nxt : _snd_buf.front()->getSn();
+    _snd_una = _snd_buf.empty() ? _snd_nxt : _snd_buf.front()->getSn();
     return;
 }
 
@@ -524,7 +521,7 @@ void KcpTransport::dropCacheByAck(uint32_t sn) {
         }
     }
 
-    _snd_una = _snd_buf.empty()? _snd_nxt : _snd_buf.front()->getSn();
+    _snd_una = _snd_buf.empty() ? _snd_nxt : _snd_buf.front()->getSn();
     return;
 }
 
@@ -553,11 +550,11 @@ void KcpTransport::increaseCwnd() {
 
     uint32_t mss = _mss;
     if (_cwnd < _ssthresh) {
-        //慢启动阶段,拥塞窗口指数增长
+        // 慢启动阶段,拥塞窗口指数增长
         _cwnd++;
         _incr += mss;
     } else {
-        //拥塞避免阶段,拥塞窗口线性增长
+        // 拥塞避免阶段,拥塞窗口线性增长
         if (_incr < mss) {
             _incr = mss;
         }
@@ -565,14 +562,14 @@ void KcpTransport::increaseCwnd() {
         _incr += (mss * mss) / _incr + (mss / 16);
         if ((_cwnd + 1) * mss <= _incr) {
 #if 1
-            _cwnd = (_incr + mss - 1) / ((mss > 0)? mss : 1);
+            _cwnd = (_incr + mss - 1) / ((mss > 0) ? mss : 1);
 #else
             _cwnd++;
 #endif
         }
     }
 
-    //控制不超过远端窗口大小
+    // 控制不超过远端窗口大小
     if (_cwnd > _rmt_wnd) {
         _cwnd = _rmt_wnd;
         _incr = _rmt_wnd * mss;
@@ -599,7 +596,7 @@ void KcpTransport::handleCmdPush(KcpPacket::Ptr packet) {
 
     if (sn >= _rcv_nxt + _rcv_wnd) {
         // TraceL << "sn: " << sn << " is over wnd, _rcv_nxt: " << _rcv_nxt << ":, skip";
-        //超出接受窗口数据
+        // 超出接受窗口数据
         return;
     }
 
@@ -627,7 +624,7 @@ void KcpTransport::handleCmdPush(KcpPacket::Ptr packet) {
     return;
 }
 
-//获取当前空闲接受队列窗口
+// 获取当前空闲接受队列窗口
 int KcpTransport::getRcvWndUnused() {
     auto wnd = _rcv_wnd - _rcv_queue.size();
     if (wnd > 0) {
@@ -635,7 +632,6 @@ int KcpTransport::getRcvWndUnused() {
     }
     return 0;
 }
-
 
 void KcpTransport::update() {
     sendAckList();
@@ -653,8 +649,8 @@ void KcpTransport::sendSendQueue() {
     sortSendQueue();
 
     // calculate resent
-    resent = (_fastresend > 0)? (uint32_t)_fastresend : 0xffffffff;
-    rtomin = (_delay_mode == DelayMode::DELAY_MODE_NORMAL)? (_rx_rto >> 3) : 0;
+    resent = (_fastresend > 0) ? (uint32_t)_fastresend : 0xffffffff;
+    rtomin = (_delay_mode == DelayMode::DELAY_MODE_NORMAL) ? (_rx_rto >> 3) : 0;
 
     // flush data segments
     for (auto it = _snd_buf.begin(); it != _snd_buf.end(); it++) {
@@ -662,7 +658,7 @@ void KcpTransport::sendSendQueue() {
 
         auto packet = *it;
         auto xmit = packet->getXmit();
-        //没重传过,第一次发送数据包
+        // 没重传过,第一次发送数据包
         if (xmit == 0) {
             // TraceL << "normal send sn: " << packet->getSn();
             needsend = true;
@@ -670,7 +666,7 @@ void KcpTransport::sendSendQueue() {
             packet->setRto(_rx_rto);
             packet->setResendts(current + _rx_rto + rtomin);
         } else if (current >= packet->getResendts()) {
-            //普通重传
+            // 普通重传
             // TraceL << "resend sn: " << packet->getSn() << ", xmit: " << packet->getXmit();
             needsend = true;
             packet->setXmit(xmit + 1);
@@ -679,13 +675,13 @@ void KcpTransport::sendSendQueue() {
             if (_delay_mode == DelayMode::DELAY_MODE_NORMAL == 0) {
                 packet->setRto(rto + _imax_(rto, (uint32_t)_rx_rto));
             } else {
-                int32_t step = (_delay_mode == DelayMode::DELAY_MODE_FAST)? ((int32_t)(rto)) : _rx_rto;
+                int32_t step = (_delay_mode == DelayMode::DELAY_MODE_FAST) ? ((int32_t)(rto)) : _rx_rto;
                 packet->setRto(rto + step / 2);
             }
             packet->setResendts(current + rto);
             lost = true;
         } else if (packet->getFastack() >= resent) {
-            //快速重传
+            // 快速重传
             if ((int)xmit <= _fastlimit || _fastlimit <= 0) {
                 // TraceL << "fast resend sn: " << packet->getSn() << ", xmit: " << packet->getXmit();
                 auto rto = packet->getRto();
@@ -705,8 +701,7 @@ void KcpTransport::sendSendQueue() {
             sendPacket(packet);
 
             if (packet->getXmit() >= _dead_link) {
-                onErr(SockException(Err_other, 
-                                    (StrPrinter << "resend time : " << packet->getXmit() << " over " << _dead_link)));
+                onErr(SockException(Err_other, (StrPrinter << "resend time : " << packet->getXmit() << " over " << _dead_link)));
             }
         }
     }
@@ -781,9 +776,9 @@ int KcpTransport::getWaitSnd() {
 
 // update ssthresh
 void KcpTransport::decreaseCwnd(bool change, bool lost) {
-    //处理因为快速重传或者丢包的情况下,进行拥塞窗口处理
+    // 处理因为快速重传或者丢包的情况下,进行拥塞窗口处理
 
-    uint32_t resent = (_fastresend > 0)? (uint32_t)_fastresend : 0xffffffff;
+    uint32_t resent = (_fastresend > 0) ? (uint32_t)_fastresend : 0xffffffff;
 
     // calculate window size
     uint32_t cwnd = _imin_(_snd_wnd, _rmt_wnd);
@@ -791,10 +786,10 @@ void KcpTransport::decreaseCwnd(bool change, bool lost) {
         cwnd = _imin_(_cwnd, cwnd);
     }
 
-    //快速重传表明网络出现轻微拥塞，采用相对温和的调整策略。
-    //主动降低发送速率,但不是因为实际的丢包(可能是乱序)
+    // 快速重传表明网络出现轻微拥塞，采用相对温和的调整策略。
+    // 主动降低发送速率,但不是因为实际的丢包(可能是乱序)
     if (change) {
-        //调整慢启动阈值为在途数据量的一半
+        // 调整慢启动阈值为在途数据量的一半
         uint32_t inflight = _snd_nxt - _snd_una;
         _ssthresh = inflight / 2;
         if (_ssthresh < IKCP_THRESH_MIN) {
@@ -804,13 +799,13 @@ void KcpTransport::decreaseCwnd(bool change, bool lost) {
         _incr = _cwnd * _mss;
     }
 
-    //超时重传表明网络严重拥塞，采用激进的调整策略。
+    // 超时重传表明网络严重拥塞，采用激进的调整策略。
     if (lost) {
         _ssthresh = cwnd / 2;
         if (_ssthresh < IKCP_THRESH_MIN) {
             _ssthresh = IKCP_THRESH_MIN;
         }
-        //重置拥塞窗口,回到慢启动阶段
+        // 重置拥塞窗口,回到慢启动阶段
         _cwnd = 1;
         _incr = _mss;
     }
@@ -844,8 +839,7 @@ void KcpTransport::setRxMinrto(int rx_minrto) {
 }
 
 void KcpTransport::setDelayMode(DelayMode delay_mode) {
-    if (delay_mode < DelayMode::DELAY_MODE_NORMAL 
-        || delay_mode > DelayMode::DELAY_MODE_NO_DELAY) {
+    if (delay_mode < DelayMode::DELAY_MODE_NORMAL || delay_mode > DelayMode::DELAY_MODE_NO_DELAY) {
         return;
     }
 
@@ -882,7 +876,7 @@ void KcpTransport::setWndSize(int sndwnd, int rcvwnd) {
     if (sndwnd > 0) {
         _snd_wnd = sndwnd;
     }
-    if (rcvwnd > 0) {   // must >= max fragment size
+    if (rcvwnd > 0) { // must >= max fragment size
         _rcv_wnd = _imax_(rcvwnd, IKCP_WND_RCV);
     }
     return;

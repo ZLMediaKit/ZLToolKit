@@ -29,19 +29,15 @@ public:
 #endif
     public:
 #if __cplusplus < 201703L
-        PeerIdType() {
-            resize(18);
-        }
+        PeerIdType() { resize(18); }
 #endif
         bool operator==(const PeerIdType &that) const {
-            return as<uint64_t>(0) == that.as<uint64_t>(0) &&
-                   as<uint64_t>(8) == that.as<uint64_t>(8) &&
-                   as<uint16_t>(16) == that.as<uint16_t>(16);
+            return as<uint64_t>(0) == that.as<uint64_t>(0) && as<uint64_t>(8) == that.as<uint64_t>(8) && as<uint16_t>(16) == that.as<uint16_t>(16);
         }
 
     private:
         template <class T>
-        const T& as(size_t offset) const {
+        const T &as(size_t offset) const {
             return *(reinterpret_cast<const T *>(data() + offset));
         }
     };
@@ -55,16 +51,14 @@ public:
     /**
      * @brief 开始监听服务器
      * @brief Start listening to the server
-     
-     * [AUTO-TRANSLATED:342e9d0e]
      */
-    template<typename SessionType>
+    template <typename SessionType>
     void start(uint16_t port, const std::string &host = "::", const std::function<void(std::shared_ptr<SessionType> &)> &cb = nullptr) {
         static std::string cls_name = toolkit::demangle(typeid(SessionType).name());
-        // Session 创建器, 通过它创建不同类型的服务器  [AUTO-TRANSLATED:a419bcd3]
-        //Session creator, creates different types of servers through it
+        // Session 创建器, 通过它创建不同类型的服务器
+        // Session creator, creates different types of servers through it
         _session_alloc = [cb](const UdpServer::Ptr &server, const Socket::Ptr &sock) {
-            auto session = std::shared_ptr<SessionType>(new SessionType(sock), [](SessionType * ptr) {
+            auto session = std::shared_ptr<SessionType>(new SessionType(sock), [](SessionType *ptr) {
                 TraceP(static_cast<Session *>(ptr)) << "~" << cls_name;
                 delete ptr;
             });
@@ -73,9 +67,7 @@ public:
             }
             TraceP(static_cast<Session *>(session.get())) << cls_name;
             auto sock_creator = server->_on_create_socket;
-            session->setOnCreateSocket([sock_creator](const EventPoller::Ptr &poller) {
-                return sock_creator(poller, nullptr, nullptr, 0);
-            });
+            session->setOnCreateSocket([sock_creator](const EventPoller::Ptr &poller) { return sock_creator(poller, nullptr, nullptr, 0); });
             return std::make_shared<SessionHelper>(server, std::move(session), cls_name);
         };
         start_l(demangle(typeid(SessionType).name()), port, host);
@@ -84,16 +76,12 @@ public:
     /**
      * @brief 获取服务器监听端口号, 服务器可以选择监听随机端口
      * @brief Get the server listening port number, the server can choose to listen to a random port
-     
-     * [AUTO-TRANSLATED:125ff8d8]
      */
     uint16_t getPort();
 
     /**
      * @brief 自定义socket构建行为
      * @brief Custom socket construction behavior
-     
-     * [AUTO-TRANSLATED:4cf98e86]
      */
     void setOnCreateSocket(onCreateSocket cb);
 
@@ -118,16 +106,12 @@ private:
      * @brief Start UDP server
      * @param port Local port, 0 for random
      * @param host Listening network card IP
-     
-     * [AUTO-TRANSLATED:1c46778d]
      */
     void start_l(const std::string &type, uint16_t port, const std::string &host = "::");
 
     /**
      * @brief 定时管理 Session, UDP 会话需要根据需要处理超时
      * @brief Periodically manage Session, UDP sessions need to handle timeouts as needed
-     
-     * [AUTO-TRANSLATED:86ff2f9c]
      */
     void onManagerSession();
 
@@ -146,32 +130,24 @@ private:
      * @param buf Data
      * @param addr Client address
      * @param addr_len Client address length
-     
-     * [AUTO-TRANSLATED:1c02c9de]
      */
     void onRead_l(bool is_server_fd, const PeerIdType &id, Buffer::Ptr &buf, struct sockaddr *addr, int addr_len);
 
     /**
      * @brief 根据对端信息获取或创建一个会话
      * @brief Get or create a session based on peer information
-     
-     * [AUTO-TRANSLATED:c7e1f0c3]
      */
     SessionHelper::Ptr getOrCreateSession(const PeerIdType &id, Buffer::Ptr &buf, struct sockaddr *addr, int addr_len, bool &is_new);
 
     /**
      * @brief 创建一个会话, 同时进行必要的设置
      * @brief Create a session and perform necessary settings
-     
-     * [AUTO-TRANSLATED:355c4256]
      */
     SessionHelper::Ptr createSession(const PeerIdType &id, Buffer::Ptr &buf, struct sockaddr *addr, int addr_len);
 
     /**
      * @brief 创建socket
      * @brief Create a socket
-     
-     * [AUTO-TRANSLATED:c9aacad4]
      */
     Socket::Ptr createSocket(const EventPoller::Ptr &poller, const Buffer::Ptr &buf = nullptr, struct sockaddr *addr = nullptr, int addr_len = 0);
 
@@ -183,16 +159,16 @@ private:
     Socket::Ptr _socket;
     std::shared_ptr<Timer> _timer;
     onCreateSocket _on_create_socket;
-    //cloned server共享主server的session map，防止数据在不同server间漂移  [AUTO-TRANSLATED:9a149e52]
-    //Cloned server shares the session map with the main server, preventing data drift between different servers
+    // cloned server共享主server的session map，防止数据在不同server间漂移
+    // Cloned server shares the session map with the main server, preventing data drift between different servers
     std::shared_ptr<std::recursive_mutex> _session_mutex;
     std::shared_ptr<SessionMapType> _session_map;
-    //主server持有cloned server的引用  [AUTO-TRANSLATED:04a6403a]
-    //Main server holds a reference to the cloned server
+    // 主server持有cloned server的引用
+    // Main server holds a reference to the cloned server
     std::unordered_map<EventPoller *, Ptr> _cloned_server;
     std::function<SessionHelper::Ptr(const UdpServer::Ptr &, const Socket::Ptr &)> _session_alloc;
-    // 对象个数统计  [AUTO-TRANSLATED:f4a012d0]
-    //Object count statistics
+    // 对象个数统计
+    // Object count statistics
     ObjectStatistic<UdpServer> _statistic;
 };
 

@@ -91,11 +91,9 @@ void testMakeUuidStr() {
     for (int i = 0; i < 8; ++i) {
         auto uuid = makeUuidStr();
         expect(uuid.size() == 36, "UUID length must be 36");
-        expect(uuid[8] == '-' && uuid[13] == '-' && uuid[18] == '-' && uuid[23] == '-',
-               "UUID hyphen positions are invalid");
+        expect(uuid[8] == '-' && uuid[13] == '-' && uuid[18] == '-' && uuid[23] == '-', "UUID hyphen positions are invalid");
         expect(uuid[14] == '4', "UUID version nibble must be 4");
-        expect(uuid[19] == '8' || uuid[19] == '9' || uuid[19] == 'a' || uuid[19] == 'b',
-               "UUID variant nibble must be 8/9/a/b");
+        expect(uuid[19] == '8' || uuid[19] == '9' || uuid[19] == 'a' || uuid[19] == 'b', "UUID variant nibble must be 8/9/a/b");
         for (size_t pos = 0; pos < uuid.size(); ++pos) {
             if (pos == 8 || pos == 13 || pos == 18 || pos == 23) {
                 continue;

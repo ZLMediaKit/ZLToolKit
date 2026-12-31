@@ -5,11 +5,11 @@
  * This software is provided 'as-is', without any express or implied
  * warranty.  In no event will the authors be held liable for any damages
  * arising from the use of this software.
- * 
+ *
  * Permission is granted to anyone to use this software for any purpose,
  * including commercial applications, and to alter it and redistribute it
  * freely, subject to the following restrictions:
- * 
+ *
  * 1. The origin of this software must not be misrepresented; you must not
  * claim that you wrote the original software. If you use this software
  * in a product, an acknowledgment in the product documentation would be
@@ -22,15 +22,16 @@
 #define UTIL_MINI_H
 
 #include <cctype>
+#include <fstream>
 #include <map>
 #include <string>
 #include <vector>
-#include <fstream>
+
 #include "util.h"
 
 namespace toolkit {
 
-template<typename variant>
+template <typename variant>
 class mINI_basic : public std::map<std::string, variant> {
     // Public API : existing map<> interface plus following methods
 public:
@@ -78,8 +79,7 @@ public:
         parse(buf);
     }
 
-    std::string dump(const std::string &header = "",
-                     const std::string &footer = "") const {
+    std::string dump(const std::string &header = "", const std::string &footer = "") const {
         std::string output;
         std::vector<std::string> kv;
         auto copy = *this;
@@ -183,37 +183,27 @@ private:
 
 //  handy variant class as key/values
 struct variant : public std::string {
-    template<typename T>
-    variant(const T &t) :
-            std::string(std::to_string(t)) {
-    }
+    template <typename T>
+    variant(const T &t) : std::string(std::to_string(t)) {}
 
-    template<size_t N>
-    variant(const char (&s)[N]) :
-            std::string(s, N) {
-    }
+    template <size_t N>
+    variant(const char (&s)[N]) : std::string(s, N) {}
 
-    variant(const char *cstr) :
-            std::string(cstr) {
-    }
+    variant(const char *cstr) : std::string(cstr) {}
 
-    variant(const std::string &other = std::string()) :
-            std::string(other) {
-    }
+    variant(const std::string &other = std::string()) : std::string(other) {}
 
     template <typename T>
     operator T() const {
         return as<T>();
     }
 
-    template<typename T>
+    template <typename T>
     bool operator==(const T &t) const {
         return 0 == this->compare(variant(t));
     }
 
-    bool operator==(const char *t) const {
-        return this->compare(t) == 0;
-    }
+    bool operator==(const char *t) const { return this->compare(t) == 0; }
 
     template <typename T>
     typename std::enable_if<!std::is_class<T>::value, T>::type as() const {
@@ -242,6 +232,5 @@ uint8_t variant::as<uint8_t>() const;
 
 using mINI = mINI_basic<variant>;
 
-}  // namespace toolkit
-#endif //UTIL_MINI_H
-
+} // namespace toolkit
+#endif // UTIL_MINI_H

@@ -8,13 +8,14 @@
  * may be found in the AUTHORS file in the root of the source tree.
  */
 
-#include "SelectWrap.h"
 #include "EventPoller.h"
+
+#include "Network/sockutil.h"
+#include "SelectWrap.h"
+#include "Util/NoticeCenter.h"
+#include "Util/TimeTicker.h"
 #include "Util/util.h"
 #include "Util/uv_errno.h"
-#include "Util/TimeTicker.h"
-#include "Util/NoticeCenter.h"
-#include "Network/sockutil.h"
 
 #if defined(HAS_EPOLL)
 #include <sys/epoll.h>
@@ -25,28 +26,24 @@
 
 #define EPOLL_SIZE 1024
 
-//防止epoll惊群  [AUTO-TRANSLATED:ad53c775]
-//Prevent epoll thundering
-#ifndef EPOLLEXCLUSIVE
-#define EPOLLEXCLUSIVE 0
-#endif
+// clang-format off
+#define toEpoll(event)      (((event) & Event_Read)  ? EPOLLIN : 0) \
+                          | (((event) & Event_Write) ? EPOLLOUT : 0) \
+                          | (((event) & Event_Error) ? (EPOLLHUP | EPOLLERR) : 0) \
+                          | (((event) & Event_LT)    ? 0 : EPOLLET)
 
-#define toEpoll(event)        (((event) & Event_Read)  ? EPOLLIN : 0) \
-                            | (((event) & Event_Write) ? EPOLLOUT : 0) \
-                            | (((event) & Event_Error) ? (EPOLLHUP | EPOLLERR) : 0) \
-                            | (((event) & Event_LT)    ? 0 : EPOLLET)
-
-#define toPoller(epoll_event)     (((epoll_event) & (EPOLLIN | EPOLLRDNORM | EPOLLHUP)) ? Event_Read   : 0) \
-                                | (((epoll_event) & (EPOLLOUT | EPOLLWRNORM)) ? Event_Write : 0) \
-                                | (((epoll_event) & EPOLLHUP) ? Event_Error : 0) \
-                                | (((epoll_event) & EPOLLERR) ? Event_Error : 0)
+#define toPoller(epoll_event)   (((epoll_event) & (EPOLLIN | EPOLLRDNORM | EPOLLHUP)) ? Event_Read   : 0) \
+                              | (((epoll_event) & (EPOLLOUT | EPOLLWRNORM)) ? Event_Write : 0) \
+                              | (((epoll_event) & EPOLLHUP) ? Event_Error : 0) \
+                              | (((epoll_event) & EPOLLERR) ? Event_Error : 0)
+// clang-format on
 #define create_event() epoll_create(EPOLL_SIZE)
 #if !defined(_WIN32)
 #define close_event(fd) close(fd)
 #else
 #define close_event(fd) epoll_close(fd)
 #endif
-#endif //HAS_EPOLL
+#endif // HAS_EPOLL
 
 #if defined(HAS_KQUEUE)
 #include <sys/event.h>
@@ -67,8 +64,8 @@ void EventPoller::addEventPipe() {
     SockUtil::setNoBlocked(_pipe.readFD());
     SockUtil::setNoBlocked(_pipe.writeFD());
 
-    // 添加内部管道事件  [AUTO-TRANSLATED:6a72e39a]
-    //Add internal pipe event
+    // 添加内部管道事件
+    // Add internal pipe event
     if (addEvent(_pipe.readFD(), EventPoller::Event_Read, [this](int event) { onPipeEvent(); }) == -1) {
         throw std::runtime_error("Add pipe fd to poller failed");
     }
@@ -92,21 +89,21 @@ EventPoller::EventPoller(std::string name) {
 
 void EventPoller::destroy(EventPoller *ptr) {
     if (ptr->_loop_thread && ptr->isCurrentThread()) {
-        //最后一个引用在本对象自己的轮询线程上释放(典型情形:Socket的析构任务在这里执行,
-        //而它持有的是本对象的最后一个引用)。此刻runLoop仍在栈上,返回后还要读本对象,在这里
-        //销毁就会读到已释放的内存。只置退出标志让循环结束,由线程函数在runLoop返回后再销毁
-        //The last reference went away on this object's own polling thread (typically a Socket
-        //destructor task running here while holding the last reference to this object). runLoop
-        //is still on the stack and reads this object after returning, so destroying here would
-        //read freed memory. Only raise the exit flag to end the loop; the thread function
-        //destroys the object once runLoop has returned
+        // 最后一个引用在本对象自己的轮询线程上释放(典型情形:Socket的析构任务在这里执行,
+        // 而它持有的是本对象的最后一个引用)。此刻runLoop仍在栈上,返回后还要读本对象,在这里
+        // 销毁就会读到已释放的内存。只置退出标志让循环结束,由线程函数在runLoop返回后再销毁
+        // The last reference went away on this object's own polling thread (typically a Socket
+        // destructor task running here while holding the last reference to this object). runLoop
+        // is still on the stack and reads this object after returning, so destroying here would
+        // read freed memory. Only raise the exit flag to end the loop; the thread function
+        // destroys the object once runLoop has returned
         ptr->_pending_delete = true;
         ptr->_exit_flag = true;
-        //唤醒循环:若最后一个引用是在延时任务里释放的,循环接下来会再进一次epoll_wait,没有
-        //别的定时器时它会无限期等待;写一字节管道让它立即返回、去检查退出标志
-        //Wake the loop: if the last reference went away inside a delayed task, the loop is about to
-        //enter epoll_wait once more and would wait forever with no other timer pending; one byte
-        //on the pipe makes it return at once and check the exit flag
+        // 唤醒循环:若最后一个引用是在延时任务里释放的,循环接下来会再进一次epoll_wait,没有
+        // 别的定时器时它会无限期等待;写一字节管道让它立即返回、去检查退出标志
+        // Wake the loop: if the last reference went away inside a delayed task, the loop is about to
+        // enter epoll_wait once more and would wait forever with no other timer pending; one byte
+        // on the pipe makes it return at once and check the exit flag
         ptr->_pipe.write("", 1);
         return;
     }
@@ -114,14 +111,16 @@ void EventPoller::destroy(EventPoller *ptr) {
 }
 
 void EventPoller::shutdown() {
-    async_l([]() {
-        throw ExitException();
-    }, false, true);
+    async_l([]() { throw ExitException(); }, false, true);
 
     if (_loop_thread) {
-        //防止作为子进程时崩溃  [AUTO-TRANSLATED:68727e34]
-        //Prevent crash when running as a child process
-        try { _loop_thread->join(); } catch (...) { _loop_thread->detach(); }
+        // 防止作为子进程时崩溃
+        // Prevent crash when running as a child process
+        try {
+            _loop_thread->join();
+        } catch (...) {
+            _loop_thread->detach();
+        }
         delete _loop_thread;
         _loop_thread = nullptr;
     }
@@ -129,20 +128,20 @@ void EventPoller::shutdown() {
 
 EventPoller::~EventPoller() {
     shutdown();
-    
+
 #if defined(HAS_EPOLL) || defined(HAS_KQUEUE)
     if (_event_fd != INVALID_EVENT_FD) {
         bool can_close = true;
 #if defined(_WIN32)
-        //轮询线程没能正常走出循环时就不关句柄:进程退出时Windows会先杀掉其余线程,被杀的线程
-        //在wepoll的epoll_wait里持有的引用永远不会释放,epoll_close于是死等(wepoll.c:1413)。
-        //注意该条件不止进程退出一种成因——运行期间管道写失败同样会落到这里,那就是真泄漏了,
-        //只是进程退出是目前唯一观察到的情形
-        //Do not close the handle when the polling thread failed to leave its loop: while a process
-        //exits Windows kills the other threads first, and the reference such a thread holds inside
-        //the epoll_wait of wepoll is never released, so epoll_close waits forever (wepoll.c:1413).
-        //Note this covers more than process exit: a failing pipe write at run time lands here too
-        //and the handle then really leaks; process exit is merely the only case observed so far
+        // 轮询线程没能正常走出循环时就不关句柄:进程退出时Windows会先杀掉其余线程,被杀的线程
+        // 在wepoll的epoll_wait里持有的引用永远不会释放,epoll_close于是死等(wepoll.c:1413)。
+        // 注意该条件不止进程退出一种成因——运行期间管道写失败同样会落到这里,那就是真泄漏了,
+        // 只是进程退出是目前唯一观察到的情形
+        // Do not close the handle when the polling thread failed to leave its loop: while a process
+        // exits Windows kills the other threads first, and the reference such a thread holds inside
+        // the epoll_wait of wepoll is never released, so epoll_close waits forever (wepoll.c:1413).
+        // Note this covers more than process exit: a failing pipe write at run time lands here too
+        // and the handle then really leaks; process exit is merely the only case observed so far
         can_close = _exit_flag;
 #endif
         if (can_close) {
@@ -152,16 +151,16 @@ EventPoller::~EventPoller() {
     }
 #endif
 
-    //退出前清理管道中的数据  [AUTO-TRANSLATED:60e26f9a]
-    //Clean up pipe data before exiting
-    //已知残留风险,仅限Windows:该平台在进程退出时强行终止其余线程,被终止的轮询线程若恰好
-    //持有下面onPipeEvent要取的_mtx_task,此处将永久阻塞。其余平台不强杀线程,且上面的
-    //shutdown()已join过轮询线程(即线程系正常退出、不可能持锁),因此不存在该风险
-    //Known residual risk, Windows only: that platform kills the other threads while a process
-    //exits, and if the killed polling thread happened to hold the _mtx_task that onPipeEvent
-    //takes below, this blocks forever. The other platforms do not kill threads, and shutdown()
-    //above has already joined the polling thread (so it exited normally and cannot hold the
-    //lock), hence the risk does not exist there
+    // 退出前清理管道中的数据
+    // Clean up pipe data before exiting
+    // 已知残留风险,仅限Windows:该平台在进程退出时强行终止其余线程,被终止的轮询线程若恰好
+    // 持有下面onPipeEvent要取的_mtx_task,此处将永久阻塞。其余平台不强杀线程,且上面的
+    // shutdown()已join过轮询线程(即线程系正常退出、不可能持锁),因此不存在该风险
+    // Known residual risk, Windows only: that platform kills the other threads while a process
+    // exits, and if the killed polling thread happened to hold the _mtx_task that onPipeEvent
+    // takes below, this blocks forever. The other platforms do not kill threads, and shutdown()
+    // above has already joined the polling thread (so it exited normally and cannot hold the
+    // lock), hence the risk does not exist there
     onPipeEvent(true);
     InfoL << getThreadName();
 }
@@ -175,8 +174,8 @@ int EventPoller::addEvent(int fd, int event, PollEventCB cb) {
 
     if (isCurrentThread()) {
 #if defined(HAS_EPOLL)
-        struct epoll_event ev = {0};
-        ev.events = toEpoll(event) ;
+        struct epoll_event ev = { 0 };
+        ev.events = toEpoll(event);
         ev.data.fd = fd;
         int ret = epoll_ctl(_event_fd, EPOLL_CTL_ADD, fd, &ev);
         if (ret != -1) {
@@ -201,8 +200,8 @@ int EventPoller::addEvent(int fd, int event, PollEventCB cb) {
         return ret;
 #else
 #ifndef _WIN32
-        // win32平台，socket套接字不等于文件描述符，所以可能不适用这个限制  [AUTO-TRANSLATED:6adfc664]
-        //On the win32 platform, the socket does not equal the file descriptor, so this restriction may not apply
+        // win32平台，socket套接字不等于文件描述符，所以可能不适用这个限制
+        // On the win32 platform, the socket does not equal the file descriptor, so this restriction may not apply
         if (fd >= FD_SETSIZE) {
             WarnL << "select() can not watch fd bigger than " << FD_SETSIZE;
             return -1;
@@ -218,9 +217,7 @@ int EventPoller::addEvent(int fd, int event, PollEventCB cb) {
 #endif
     }
 
-    async([this, fd, event, cb]() mutable {
-        addEvent(fd, event, std::move(cb));
-    });
+    async([this, fd, event, cb]() mutable { addEvent(fd, event, std::move(cb)); });
     return 0;
 }
 
@@ -262,14 +259,12 @@ int EventPoller::delEvent(int fd, PollCompleteCB cb) {
         cb(ret != -1);
         _fd_count = _event_map.size();
         return ret;
-#endif //HAS_EPOLL
+#endif // HAS_EPOLL
     }
 
-    //跨线程操作  [AUTO-TRANSLATED:4e116519]
-    //Cross-thread operation
-    async([this, fd, cb]() mutable {
-        delEvent(fd, std::move(cb));
-    });
+    // 跨线程操作
+    // Cross-thread operation
+    async([this, fd, cb]() mutable { delEvent(fd, std::move(cb)); });
     return 0;
 }
 
@@ -303,9 +298,7 @@ int EventPoller::modifyEvent(int fd, int event, PollCompleteCB cb) {
         return it != _event_map.end() ? 0 : -1;
 #endif // HAS_EPOLL
     }
-    async([this, fd, event, cb]() mutable {
-        modifyEvent(fd, event, std::move(cb));
-    });
+    async([this, fd, event, cb]() mutable { modifyEvent(fd, event, std::move(cb)); });
     return 0;
 }
 
@@ -337,8 +330,8 @@ Task::Ptr EventPoller::async_l(TaskIn task, bool may_sync, bool first) {
             _list_task.emplace_back(ret);
         }
     }
-    //写数据到管道,唤醒主线程  [AUTO-TRANSLATED:2ead8182]
-    //Write data to the pipe and wake up the main thread
+    // 写数据到管道,唤醒主线程
+    // Write data to the pipe and wake up the main thread
     _pipe.write("", 1);
     return ret;
 }
@@ -351,22 +344,22 @@ inline void EventPoller::onPipeEvent(bool flush) {
     char buf[1024];
     int err = 0;
     if (!flush) {
-       for (;;) {
-         if ((err = _pipe.read(buf, sizeof(buf))) > 0) {
-             // 读到管道数据,继续读,直到读空为止  [AUTO-TRANSLATED:47bd325c]
-             //Read data from the pipe, continue reading until it's empty
-             continue;
-         }
-         if (err == 0 || get_uv_error(true) != UV_EAGAIN) {
-             // 收到eof或非EAGAIN(无更多数据)错误,说明管道无效了,重新打开管道  [AUTO-TRANSLATED:5f7a013d]
-             //Received eof or non-EAGAIN (no more data) error, indicating that the pipe is invalid, reopen the pipe
-             ErrorL << "Invalid pipe fd of event poller, reopen it";
-             delEvent(_pipe.readFD());
-             _pipe.reOpen();
-             addEventPipe();
-         }
-         break;
-      }
+        for (;;) {
+            if ((err = _pipe.read(buf, sizeof(buf))) > 0) {
+                // 读到管道数据,继续读,直到读空为止
+                // Read data from the pipe, continue reading until it's empty
+                continue;
+            }
+            if (err == 0 || get_uv_error(true) != UV_EAGAIN) {
+                // 收到eof或非EAGAIN(无更多数据)错误,说明管道无效了,重新打开管道
+                // Received eof or non-EAGAIN (no more data) error, indicating that the pipe is invalid, reopen the pipe
+                ErrorL << "Invalid pipe fd of event poller, reopen it";
+                delEvent(_pipe.readFD());
+                _pipe.reOpen();
+                addEventPipe();
+            }
+            break;
+        }
     }
 
     decltype(_list_task) _list_swap;
@@ -388,8 +381,8 @@ inline void EventPoller::onPipeEvent(bool flush) {
 
 SocketRecvBuffer::Ptr EventPoller::getSharedBuffer(bool is_udp) {
 #if !defined(__linux) && !defined(__linux__)
-    // 非Linux平台下，tcp和udp共享recvfrom方案，使用同一个buffer  [AUTO-TRANSLATED:2d2ee7bf]
-    //On non-Linux platforms, tcp and udp share the recvfrom scheme, using the same buffer
+    // 非Linux平台下，tcp和udp共享recvfrom方案，使用同一个buffer
+    // On non-Linux platforms, tcp and udp share the recvfrom scheme, using the same buffer
     is_udp = 0;
 #endif
     lock_guard<mutex> lck(_mtx_shared_buffer);
@@ -405,7 +398,7 @@ thread::id EventPoller::getThreadId() const {
     return _loop_thread ? _loop_thread->get_id() : thread::id();
 }
 
-const std::string& EventPoller::getThreadName() const {
+const std::string &EventPoller::getThreadName() const {
     return _name;
 }
 
@@ -432,7 +425,7 @@ void EventPoller::runLoop(bool blocked, bool ref_self) {
             int ret = epoll_wait(_event_fd, events, EPOLL_SIZE, minDelay);
             sleepWakeUp(); // 用于统计当前线程负载情况
             if (ret <= 0) {
-                // 超时或被打断  [AUTO-TRANSLATED:7005fded]
+                // 超时或被打断
                 // Timed out or interrupted
                 continue;
             }
@@ -510,7 +503,7 @@ void EventPoller::runLoop(bool blocked, bool ref_self) {
         List<Poll_Record::Ptr> callback_list;
         struct timeval tv;
         while (!_exit_flag) {
-            // 定时器事件中可能操作_event_map  [AUTO-TRANSLATED:f2a50ee2]
+            // 定时器事件中可能操作_event_map
             // Possible operations on _event_map in timer events
             minDelay = getMinDelay();
             tv.tv_sec = (decltype(tv.tv_sec))(minDelay / 1000);
@@ -540,14 +533,14 @@ void EventPoller::runLoop(bool blocked, bool ref_self) {
             sleepWakeUp(); // 用于统计当前线程负载情况
 
             if (ret <= 0) {
-                // 超时或被打断  [AUTO-TRANSLATED:7005fded]
+                // 超时或被打断
                 // Timed out or interrupted
                 continue;
             }
 
             _event_cache_expired.clear();
 
-            // 收集select事件类型  [AUTO-TRANSLATED:9a5c41d3]
+            // 收集select事件类型
             // Collect select event types
             for (auto &pr : _event_map) {
                 int event = 0;
@@ -580,27 +573,27 @@ void EventPoller::runLoop(bool blocked, bool ref_self) {
             });
             callback_list.clear();
         }
-#endif //HAS_EPOLL
+#endif // HAS_EPOLL
     } else {
         _loop_thread = new thread([this, ref_self]() {
             runLoop(true, ref_self);
             if (_pending_delete) {
-                //最后一个引用已在本线程上释放(见destroy),runLoop已返回,此时销毁是安全的。
-                //线程对象由本线程自己脱离后释放,析构里的shutdown()见_loop_thread为空即跳过join
-                //The last reference went away on this thread (see destroy) and runLoop has returned,
-                //so destroying is safe now. The thread object is detached and freed by this very
-                //thread; shutdown() in the destructor sees _loop_thread null and skips the join
-                //已知边界:若进程恰在此刻退出,主线程的exit()不会等待本线程(已脱离),析构可能被
-                //截断,下面析构里那条日志也可能读到已被静态析构回收的模块名——只发生在进程
-                //退出期,退出码不受影响(实测),最多丢一条析构日志或其模块名字段为乱码;
-                //运行期释放池子时本线程会完整跑完析构(实测)
-                //Known corner: if the process happens to be exiting right now, exit() on the main
-                //thread does not wait for this (detached) thread: the destruction may be cut short,
-                //and the log line inside the destructor may read a module name already torn down by
-                //static destruction. That only happens while the process exits, the exit code is not
-                //affected (measured), at worst that one log line is lost or its module field is
-                //garbage; when a pool is released at run time this thread finishes the destruction
-                //in full (measured)
+                // 最后一个引用已在本线程上释放(见destroy),runLoop已返回,此时销毁是安全的。
+                // 线程对象由本线程自己脱离后释放,析构里的shutdown()见_loop_thread为空即跳过join
+                // The last reference went away on this thread (see destroy) and runLoop has returned,
+                // so destroying is safe now. The thread object is detached and freed by this very
+                // thread; shutdown() in the destructor sees _loop_thread null and skips the join
+                // 已知边界:若进程恰在此刻退出,主线程的exit()不会等待本线程(已脱离),析构可能被
+                // 截断,下面析构里那条日志也可能读到已被静态析构回收的模块名——只发生在进程
+                // 退出期,退出码不受影响(实测),最多丢一条析构日志或其模块名字段为乱码;
+                // 运行期释放池子时本线程会完整跑完析构(实测)
+                // Known corner: if the process happens to be exiting right now, exit() on the main
+                // thread does not wait for this (detached) thread: the destruction may be cut short,
+                // and the log line inside the destructor may read a module name already torn down by
+                // static destruction. That only happens while the process exits, the exit code is not
+                // affected (measured), at worst that one log line is lost or its module field is
+                // garbage; when a pool is released at run time this thread finishes the destruction
+                // in full (measured)
                 _loop_thread->detach();
                 delete _loop_thread;
                 _loop_thread = nullptr;
@@ -616,13 +609,13 @@ int64_t EventPoller::flushDelayTask(uint64_t now_time) {
     task_copy.swap(_delay_task_map);
 
     for (auto it = task_copy.begin(); it != task_copy.end() && it->first <= now_time; it = task_copy.erase(it)) {
-        //已到期的任务  [AUTO-TRANSLATED:849cdc29]
-        //Expired tasks
+        // 已到期的任务
+        // Expired tasks
         try {
             auto next_delay = (*(it->second))();
             if (next_delay) {
-                //可重复任务,更新时间截止线  [AUTO-TRANSLATED:c7746a21]
-                //Repeatable tasks, update deadline
+                // 可重复任务,更新时间截止线
+                // Repeatable tasks, update deadline
                 _delay_task_map.emplace(next_delay + now_time, std::move(it->second));
             }
         } catch (std::exception &ex) {
@@ -635,30 +628,30 @@ int64_t EventPoller::flushDelayTask(uint64_t now_time) {
 
     auto it = _delay_task_map.begin();
     if (it == _delay_task_map.end()) {
-        //没有剩余的定时器了  [AUTO-TRANSLATED:23b1119e]
-        //No remaining timers
+        // 没有剩余的定时器了
+        // No remaining timers
         return -1;
     }
-    //最近一个定时器的执行延时  [AUTO-TRANSLATED:2535621b]
-    //Delay in execution of the last timer
+    // 最近(最早到期)一个定时器的执行延时
+    // Delay in execution of the nearest (earliest) timer
     return it->first - now_time;
 }
 
 int64_t EventPoller::getMinDelay() {
     auto it = _delay_task_map.begin();
     if (it == _delay_task_map.end()) {
-        //没有剩余的定时器了  [AUTO-TRANSLATED:23b1119e]
-        //No remaining timers
+        // 没有剩余的定时器了
+        // No remaining timers
         return -1;
     }
     auto now = getCurrentMillisecond();
     if (it->first > now) {
-        //所有任务尚未到期  [AUTO-TRANSLATED:8d80eabf]
-        //All tasks have not expired
+        // 所有任务尚未到期
+        // All tasks have not expired
         return it->first - now;
     }
-    //执行已到期的任务并刷新休眠延时  [AUTO-TRANSLATED:cd6348b7]
-    //Execute expired tasks and refresh sleep delay
+    // 执行已到期的任务并刷新休眠延时
+    // Execute expired tasks and refresh sleep delay
     return flushDelayTask(now);
 }
 
@@ -666,13 +659,12 @@ EventPoller::DelayTask::Ptr EventPoller::doDelayTask(uint64_t delay_ms, function
     DelayTask::Ptr ret = std::make_shared<DelayTask>(std::move(task));
     auto time_line = getCurrentMillisecond() + delay_ms;
     async_first([time_line, ret, this]() {
-        //异步执行的目的是刷新select或epoll的休眠时间  [AUTO-TRANSLATED:a6b5c8d7]
-        //The purpose of asynchronous execution is to refresh the sleep time of select or epoll
+        // 异步执行的目的是刷新select或epoll的休眠时间
+        // The purpose of asynchronous execution is to refresh the sleep time of select or epoll
         _delay_task_map.emplace(time_line, ret);
     });
     return ret;
 }
-
 
 ///////////////////////////////////////////////
 
@@ -713,5 +705,4 @@ void EventPollerPool::enableCpuAffinity(bool enable) {
     s_enable_cpu_affinity = enable;
 }
 
-}  // namespace toolkit
-
+} // namespace toolkit

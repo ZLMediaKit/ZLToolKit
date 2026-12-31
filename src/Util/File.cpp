@@ -9,27 +9,29 @@
  */
 
 #if defined(_WIN32)
-#include <io.h>   
 #include <direct.h>
+#include <io.h>
 #else
 #include <dirent.h>
 #include <limits.h>
 #endif // WIN32
 
-#include <cerrno>
 #include <sys/stat.h>
+
+#include <cerrno>
+
 #include "File.h"
-#include "util.h"
 #include "logger.h"
+#include "util.h"
 #include "uv_errno.h"
 
 using namespace std;
 using namespace toolkit;
 
 #if !defined(_WIN32)
-#define    _unlink    unlink
-#define    _rmdir    rmdir
-#define    _access    access
+#define _unlink unlink
+#define _rmdir rmdir
+#define _access access
 #endif
 
 #if defined(_WIN32)
@@ -49,7 +51,7 @@ DIR *opendir(const char *name) {
     }
     DIR *dir = (DIR *)malloc(sizeof(DIR));
     memset(dir, 0, sizeof(DIR));
-    dir->dd_fd = 0;   // simulate return  
+    dir->dd_fd = 0; // simulate return
     dir->handle = hFind;
     return dir;
 }
@@ -57,23 +59,22 @@ DIR *opendir(const char *name) {
 struct dirent *readdir(DIR *d) {
     HANDLE hFind = d->handle;
     WIN32_FIND_DATAA FileData;
-    //fail or end  
+    // fail or end
     if (!FindNextFileA(hFind, &FileData)) {
         return nullptr;
     }
     struct dirent *dir = (struct dirent *)malloc(sizeof(struct dirent) + sizeof(FileData.cFileName));
     strcpy(dir->d_name, (char *)FileData.cFileName);
     dir->d_reclen = (uint16_t)strlen(dir->d_name);
-    //check there is file or directory  
+    // check there is file or directory
     if (FileData.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) {
         dir->d_type = 2;
-    }
-    else {
+    } else {
         dir->d_type = 1;
     }
     if (d->index) {
-        //覆盖前释放内存  [AUTO-TRANSLATED:1cb478a1]
-        //Release memory before covering
+        // 覆盖前释放内存
+        // Release memory before covering
         free(d->index);
         d->index = nullptr;
     }
@@ -85,14 +86,14 @@ int closedir(DIR *d) {
     if (!d) {
         return -1;
     }
-    //关闭句柄  [AUTO-TRANSLATED:ec4f562d]
-    //Close handle
+    // 关闭句柄
+    // Close handle
     if (d->handle != INVALID_HANDLE_VALUE) {
         FindClose(d->handle);
         d->handle = INVALID_HANDLE_VALUE;
     }
-    //释放内存  [AUTO-TRANSLATED:0f4046dc]
-    //Release memory
+    // 释放内存
+    // Release memory
     if (d->index) {
         free(d->index);
         d->index = nullptr;
@@ -115,8 +116,8 @@ FILE *File::create_file(const std::string &file, const std::string &mode) {
         if (dir.length() == 0) {
             break;
         }
-        if (_access(dir.data(), 0) == -1) { //access函数是查看是不是存在
-            if (mkdir(dir.data(), 0777) == -1) {  //如果不存在就用mkdir函数来创建
+        if (_access(dir.data(), 0) == -1) { // access函数是查看是不是存在
+            if (mkdir(dir.data(), 0777) == -1) { // 如果不存在就用mkdir函数来创建
                 TraceL << "mkdir " << dir << " failed: " << get_uv_errmsg();
             }
         }
@@ -137,11 +138,11 @@ bool File::create_path(const std::string &file, unsigned int mod) {
         if (dir.length() == 0) {
             break;
         }
-        if (_access(dir.data(), 0) == -1) { //access函数是查看是不是存在
-            //如果不存在就用mkdir函数来创建；检查之后可能已被其他线程或进程创建，此时不算失败；
-            //dir以'/'结尾，所以存在的是同名文件而不是目录时，access仍会失败
-            //Create it with mkdir if it does not exist; it may have been created by another thread or process after the check,
-            //which is not a failure; dir ends with '/', so access still fails if it is a file with this name instead of a directory
+        if (_access(dir.data(), 0) == -1) { // access函数是查看是不是存在
+            // 如果不存在就用mkdir函数来创建；检查之后可能已被其他线程或进程创建，此时不算失败；
+            // dir以'/'结尾，所以存在的是同名文件而不是目录时，access仍会失败
+            // Create it with mkdir if it does not exist; it may have been created by another thread or process after the check,
+            // which is not a failure; dir ends with '/', so access still fails if it is a file with this name instead of a directory
             if (mkdir(dir.data(), mod) == -1 && !(errno == EEXIST && _access(dir.data(), 0) == 0)) {
                 WarnL << "mkdir " << dir << " failed: " << get_uv_errmsg();
                 return false;
@@ -151,8 +152,8 @@ bool File::create_path(const std::string &file, unsigned int mod) {
     return true;
 }
 
-//判断是否为目录  [AUTO-TRANSLATED:639e15fa]
-//Determine if it is a directory
+// 判断是否为目录
+// Determine if it is a directory
 bool File::is_dir(const std::string &path) {
     auto dir = opendir(path.data());
     if (!dir) {
@@ -162,8 +163,9 @@ bool File::is_dir(const std::string &path) {
     return true;
 }
 
-//判断是否为常规文件  [AUTO-TRANSLATED:59e6b610]
-//Determine if it is a regular file
+// 判断文件能否以读方式打开(存在且可读，目录也会返回true)
+// Determine whether the path can be opened for reading (it exists and is readable,
+// a directory also returns true)
 bool File::fileExist(const std::string &path) {
     auto fp = fopen(path.data(), "rb");
     if (!fp) {
@@ -173,8 +175,8 @@ bool File::fileExist(const std::string &path) {
     return true;
 }
 
-//判断是否是特殊目录  [AUTO-TRANSLATED:cda5ed9f]
-//Determine if it is a special directory
+// 判断是否是特殊目录
+// Determine if it is a special directory
 bool File::is_special_dir(const std::string &path) {
     return path == "." || path == "..";
 }
@@ -253,11 +255,11 @@ string File::parentDir(const std::string &path) {
 string File::absolutePath(const std::string &path, const std::string &current_path, bool can_access_parent) {
     string currentPath = current_path;
     if (!currentPath.empty()) {
-        //当前目录不为空  [AUTO-TRANSLATED:5bf272ae]
-        //Current directory is not empty
+        // 当前目录不为空
+        // Current directory is not empty
         if (currentPath.front() == '.') {
-            //如果当前目录是相对路径，那么先转换成绝对路径  [AUTO-TRANSLATED:3cc6469e]
-            //If the current directory is a relative path, convert it to an absolute path first
+            // 如果当前目录是相对路径，那么先转换成绝对路径
+            // If the current directory is a relative path, convert it to an absolute path first
             currentPath = absolutePath(current_path, exeDir(), true);
         }
     } else {
@@ -265,30 +267,30 @@ string File::absolutePath(const std::string &path, const std::string &current_pa
     }
 
     if (path.empty()) {
-        //相对路径为空，那么返回当前目录  [AUTO-TRANSLATED:6dd21c11]
-        //Relative path is empty, return the current directory
+        // 相对路径为空，那么返回当前目录
+        // Relative path is empty, return the current directory
         return currentPath;
     }
 
     if (currentPath.back() != '/') {
-        //确保当前目录最后字节为'/'  [AUTO-TRANSLATED:fc83fcfe]
-        //Ensure the last byte of the current directory is '/
+        // 确保当前目录最后字节为'/'
+        // Ensure the last byte of the current directory is '/
         currentPath.push_back('/');
     }
     auto rootPath = currentPath;
     auto dir_vec = split(path, "/");
     for (auto &dir : dir_vec) {
         if (dir.empty() || dir == ".") {
-            //忽略空或本文件夹  [AUTO-TRANSLATED:3dd69d88]
-            //Ignore empty or current folder
+            // 忽略空或本文件夹
+            // Ignore empty or current folder
             continue;
         }
         if (dir == "..") {
-            //访问上级目录  [AUTO-TRANSLATED:d3c0b980]
-            //Access parent directory
+            // 访问上级目录
+            // Access parent directory
             if (!can_access_parent && currentPath.size() <= rootPath.size()) {
-                //不能访问根目录之外的目录, 返回根目录  [AUTO-TRANSLATED:9d79ec25]
-                //Cannot access directories outside the root, return to root
+                // 不能访问根目录之外的目录, 返回根目录
+                // Cannot access directories outside the root, return to root
                 return rootPath;
             }
             currentPath = parentDir(currentPath);
@@ -299,15 +301,14 @@ string File::absolutePath(const std::string &path, const std::string &current_pa
     }
 
     if (path.back() != '/' && currentPath.back() == '/') {
-        //在路径是文件的情况下，防止转换成目录  [AUTO-TRANSLATED:db91e611]
-        //Prevent conversion to directory when path is a file
+        // 在路径是文件的情况下，防止转换成目录
+        // Prevent conversion to directory when path is a file
         currentPath.pop_back();
     }
     return currentPath;
 }
 
-void File::scanDir(const std::string &path_in, const function<bool(const string &path, bool is_dir)> &cb,
-                   bool enter_subdirectory, bool show_hidden_file) {
+void File::scanDir(const std::string &path_in, const function<bool(const string &path, bool is_dir)> &cb, bool enter_subdirectory, bool show_hidden_file) {
     string path = path_in;
     if (path.back() == '/') {
         path.pop_back();
@@ -316,8 +317,8 @@ void File::scanDir(const std::string &path_in, const function<bool(const string 
     DIR *pDir;
     dirent *pDirent;
     if ((pDir = opendir(path.data())) == nullptr) {
-        //文件夹无效  [AUTO-TRANSLATED:ee3339ea]
-        //Invalid folder
+        // 文件夹无效
+        // Invalid folder
         return;
     }
     while ((pDirent = readdir(pDir)) != nullptr) {
@@ -325,21 +326,21 @@ void File::scanDir(const std::string &path_in, const function<bool(const string 
             continue;
         }
         if (!show_hidden_file && pDirent->d_name[0] == '.') {
-            //隐藏的文件  [AUTO-TRANSLATED:3b2eb642]
-            //Hidden file
+            // 隐藏的文件
+            // Hidden file
             continue;
         }
         string strAbsolutePath = path + "/" + pDirent->d_name;
         bool isDir = is_dir(strAbsolutePath);
         if (!cb(strAbsolutePath, isDir)) {
-            //不再继续扫描  [AUTO-TRANSLATED:991bdb3f]
-            //Stop scanning
+            // 不再继续扫描
+            // Stop scanning
             break;
         }
 
         if (isDir && enter_subdirectory) {
-            //如果是文件夹并且扫描子文件夹，那么递归扫描  [AUTO-TRANSLATED:36773722]
-            //If it's a folder and scanning subfolders, then recursively scan
+            // 如果是文件夹并且扫描子文件夹，那么递归扫描
+            // If it's a folder and scanning subfolders, then recursively scan
             scanDir(strAbsolutePath, cb, enter_subdirectory, show_hidden_file);
         }
     }
@@ -367,17 +368,20 @@ uint64_t File::fileSize(const std::string &path) {
 
 static bool isEmptyDir(const std::string &path) {
     bool empty = true;
-    File::scanDir(path,[&](const std::string &path, bool isDir) {
-        empty = false;
-        return false;
-    }, true, true);
+    File::scanDir(
+        path,
+        [&](const std::string &path, bool isDir) {
+            empty = false;
+            return false;
+        },
+        true, true);
     return empty;
 }
 
 void File::deleteEmptyDir(const std::string &dir, bool backtrace) {
     if (!File::is_dir(dir) || !isEmptyDir(dir)) {
-        // 不是文件夹或者非空  [AUTO-TRANSLATED:fad1712d]
-        //Not a folder or not empty
+        // 不是文件夹或者非空
+        // Not a folder or not empty
         return;
     }
     File::delete_file(dir);

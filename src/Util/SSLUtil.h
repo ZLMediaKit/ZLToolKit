@@ -31,8 +31,6 @@ namespace toolkit {
  * pem: This is a base64 character encoded string, which may contain a public key, private key, or both
  * cer: Only and must be a public key, can be used with pem private key
  * p12: Must include both private key and public key
- 
- * [AUTO-TRANSLATED:1cae2cfa]
  */
 class SSLUtil {
 public:
@@ -50,10 +48,8 @@ public:
      * @param file_path_or_data File path or file content
      * @param isFile Whether it is a file
      * @return Public key certificate list
-     
-     * [AUTO-TRANSLATED:d9dbac61]
      */
-    static std::vector<std::shared_ptr<X509> > loadPublicKey(const std::string &file_path_or_data, const std::string &passwd = "", bool isFile = true);
+    static std::vector<std::shared_ptr<X509>> loadPublicKey(const std::string &file_path_or_data, const std::string &passwd = "", bool isFile = true);
 
     /**
      * 加载私钥证书，支持pem,p12后缀
@@ -66,8 +62,6 @@ public:
      * @param passwd Password
      * @param isFile Whether it is a file
      * @return Private key certificate
-     
-     * [AUTO-TRANSLATED:73c495c8]
      */
     static std::shared_ptr<EVP_PKEY> loadPrivateKey(const std::string &file_path_or_data, const std::string &passwd = "", bool isFile = true);
 
@@ -82,18 +76,15 @@ public:
      * @param key Private key
      * @param serverMode Whether it is server mode or client mode
      * @return SSL_CTX object
-     
-     * [AUTO-TRANSLATED:d0faa6a4]
      */
-    static std::shared_ptr<SSL_CTX> makeSSLContext(const std::vector<std::shared_ptr<X509> > &cers, const std::shared_ptr<EVP_PKEY> &key, bool serverMode = true, bool checkKey = false);
+    static std::shared_ptr<SSL_CTX>
+    makeSSLContext(const std::vector<std::shared_ptr<X509>> &cers, const std::shared_ptr<EVP_PKEY> &key, bool serverMode = true, bool checkKey = false);
 
     /**
      * 创建ssl对象
      * @param ctx SSL_CTX对象
      * Create ssl object
      * @param ctx SSL_CTX object
-     
-     * [AUTO-TRANSLATED:2e3eb193]
      */
     static std::shared_ptr<SSL> makeSSL(SSL_CTX *ctx);
 
@@ -106,27 +97,16 @@ public:
      *  Alternatively the SSL_CERT_FILE environment variable can be defined to override this location.
      * 信任/usr/local/ssl/certs/目录下的所有证书/usr/local/ssl/cert.pem的证书
      * 环境变量SSL_CERT_FILE将替换/usr/local/ssl/cert.pem的路径
-     * specifies that the default locations from which CA certificates are loaded should be used.
-     * There is one default directory and one default file.
-     * The default CA certificates directory is called "certs" in the default OpenSSL directory.
-     * Alternatively the SSL_CERT_DIR environment variable can be defined to override this location.
-     * The default CA certificates file is called "cert.pem" in the default OpenSSL directory.
-     *  Alternatively the SSL_CERT_FILE environment variable can be defined to override this location.
      * Trust all certificates in the /usr/local/ssl/certs/ directory and /usr/local/ssl/cert.pem
      * The environment variable SSL_CERT_FILE will replace the path of /usr/local/ssl/cert.pem
-     
-     * [AUTO-TRANSLATED:f13fc4c5]
      */
     static bool loadDefaultCAs(SSL_CTX *ctx);
 
     /**
      * 信任某公钥
      * Trust a public key
-     
-     * [AUTO-TRANSLATED:08987c7e]
      */
     static bool trustCertificate(SSL_CTX *ctx, X509 *cer);
-
 
     /**
      * 验证证书合法性
@@ -137,8 +117,6 @@ public:
      * @param cer Certificate to be verified
      * @param ... Trusted CA root certificates, X509 type, ending with nullptr
      * @return Whether it is valid
-     
-     * [AUTO-TRANSLATED:1b026a8f]
      */
     static bool verifyX509(X509 *cer, ...);
 
@@ -154,8 +132,6 @@ public:
      *                encrypted data length is fixed at 256 bytes
      * @param enc_or_dec true: Encrypt, false: Decrypt
      * @return Encrypted or decrypted data
-     
-     * [AUTO-TRANSLATED:77bc2939]
      */
     static std::string cryptWithRsaPublicKey(X509 *cer, const std::string &in_str, bool enc_or_dec);
 
@@ -171,8 +147,6 @@ public:
      *                encrypted data length is fixed at 256 bytes
      * @param enc_or_dec true: Encrypt, false: Decrypt
      * @return Encrypted or decrypted data
-     
-     * [AUTO-TRANSLATED:a6e4aeb0]
      */
     static std::string cryptWithRsaPrivateKey(EVP_PKEY *private_key, const std::string &in_str, bool enc_or_dec);
 
@@ -183,11 +157,9 @@ public:
      * Get certificate domain name
      * @param cer Certificate public key
      * @return Certificate domain name
-     
-     * [AUTO-TRANSLATED:b3806b53]
      */
     static std::string getServerName(X509 *cer);
 };
 
-}//namespace toolkit
-#endif //ZLTOOLKIT_SSLUTIL_H
+} // namespace toolkit
+#endif // ZLTOOLKIT_SSLUTIL_H

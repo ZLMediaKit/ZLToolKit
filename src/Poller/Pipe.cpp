@@ -8,8 +8,10 @@
  * may be found in the AUTHORS file in the root of the source tree.
  */
 
-#include <fcntl.h>
 #include "Pipe.h"
+
+#include <fcntl.h>
+
 #include "Network/sockutil.h"
 
 using namespace std;
@@ -28,10 +30,10 @@ Pipe::Pipe(const onRead &cb, const EventPoller::Ptr &poller) {
         unsigned long nread = 1024;
 #else
         int nread = 1024;
-#endif //defined(_WIN32)
+#endif // defined(_WIN32)
         ioctl(pipe->readFD(), FIONREAD, &nread);
 #if defined(_WIN32)
-        std::shared_ptr<char> buf(new char[nread + 1], [](char *ptr) {delete[] ptr; });
+        std::shared_ptr<char> buf(new char[nread + 1], [](char *ptr) { delete[] ptr; });
         buf.get()[nread] = '\0';
         nread = pipe->read(buf.get(), nread + 1);
         if (cb) {
@@ -59,4 +61,4 @@ void Pipe::send(const char *buf, int size) {
     _pipe->write(buf, size);
 }
 
-}  // namespace toolkit
+} // namespace toolkit

@@ -8,15 +8,18 @@
  * may be found in the AUTHORS file in the root of the source tree.
  */
 
-#include <stdexcept>
 #include "PipeWrap.h"
-#include "Util/util.h"
-#include "Util/logger.h"
-#include "Util/uv_errno.h"
+
+#include <stdexcept>
+
 #include "Network/sockutil.h"
+#include "Util/logger.h"
+#include "Util/util.h"
+#include "Util/uv_errno.h"
 
 #if defined(_WIN32)
 #include <windows.h>
+
 #include <mutex>
 // Windows select 要求同一次调用中的 socket 来自相同 provider，
 // 因此 AF_UNIX 管道仅用于 wepoll，select 后端使用回环 TCP。
@@ -24,6 +27,7 @@
 #if __has_include(<afunix.h>)
 #define PIPE_HAS_AF_UNIX 1
 #include <afunix.h>
+
 #include <atomic>
 #endif
 #endif
@@ -31,17 +35,19 @@
 
 using namespace std;
 
+// clang-format off
 #define checkFD(fd) \
     if (fd == -1) { \
         clearFD(); \
-        throw runtime_error(StrPrinter << "Create windows pipe failed: " << get_uv_errmsg());\
+        throw runtime_error(StrPrinter << "Create windows pipe failed: " << get_uv_errmsg()); \
     }
 
 #define closeFD(fd) \
     if (fd != -1) { \
-        close(fd);\
-        fd = -1;\
+        close(fd); \
+        fd = -1; \
     }
+// clang-format on
 
 namespace toolkit {
 
@@ -67,9 +73,7 @@ void PipeWrap::reOpen() {
     const char *pipe_mode = "loopback TCP (AF_UNIX SDK header unavailable)";
 #endif
     static std::once_flag log_pipe_mode_once;
-    std::call_once(log_pipe_mode_once, [pipe_mode]() {
-        InfoL << "PipeWrap created, mode: " << pipe_mode;
-    });
+    std::call_once(log_pipe_mode_once, [pipe_mode]() { InfoL << "PipeWrap created, mode: " << pipe_mode; });
 #else
     if (pipe(_pipe_fd) == -1) {
         throw runtime_error(StrPrinter << "Create posix pipe failed: " << get_uv_errmsg());
@@ -92,14 +96,11 @@ void PipeWrap::reOpenTcp() {
     int listener_fd = -1;
     onceToken listener_guard(nullptr, [&]() { closeFD(listener_fd); });
     listener_fd = SockUtil::listen(0, localip);
-    checkFD(listener_fd)
-    SockUtil::setNoBlocked(listener_fd,false);
+    checkFD(listener_fd) SockUtil::setNoBlocked(listener_fd, false);
     auto localPort = SockUtil::get_local_port(listener_fd);
-    _pipe_fd[1] = SockUtil::connect(localip, localPort,false);
-    checkFD(_pipe_fd[1])
-    _pipe_fd[0] = (int)accept(listener_fd, nullptr, nullptr);
-    checkFD(_pipe_fd[0])
-    SockUtil::setNoDelay(_pipe_fd[0]);
+    _pipe_fd[1] = SockUtil::connect(localip, localPort, false);
+    checkFD(_pipe_fd[1]) _pipe_fd[0] = (int)accept(listener_fd, nullptr, nullptr);
+    checkFD(_pipe_fd[0]) SockUtil::setNoDelay(_pipe_fd[0]);
     SockUtil::setNoDelay(_pipe_fd[1]);
 }
 #endif // defined(_WIN32)
@@ -116,9 +117,7 @@ static std::wstring makeUnixPipePath() {
     if (path.back() != L'\\' && path.back() != L'/') {
         path += L'\\';
     }
-    path += L"zltk_pipe_" + std::to_wstring(GetCurrentProcessId())
-        + L"_" + std::to_wstring(s_counter.fetch_add(1, std::memory_order_relaxed))
-        + L".sock";
+    path += L"zltk_pipe_" + std::to_wstring(GetCurrentProcessId()) + L"_" + std::to_wstring(s_counter.fetch_add(1, std::memory_order_relaxed)) + L".sock";
     return path;
 }
 
@@ -131,9 +130,7 @@ bool PipeWrap::reOpenUnix() {
 
     sockaddr_un addr {};
     addr.sun_family = AF_UNIX;
-    if (WideCharToMultiByte(CP_UTF8, 0, wsPath.c_str(), -1,
-                            addr.sun_path, static_cast<int>(sizeof(addr.sun_path)),
-                            nullptr, nullptr) == 0) {
+    if (WideCharToMultiByte(CP_UTF8, 0, wsPath.c_str(), -1, addr.sun_path, static_cast<int>(sizeof(addr.sun_path)), nullptr, nullptr) == 0) {
         WarnL << "WideCharToMultiByte failed: " << GetLastError() << ", fallback to loopback TCP";
         return false;
     }
@@ -148,7 +145,7 @@ bool PipeWrap::reOpenUnix() {
         // 仅删除本次成功绑定的路径，不能删除其他进程的文件。
         if (bound && !DeleteFileW(wsPath.c_str())) {
             auto error = GetLastError();
-            WarnL << "Delete AF_UNIX socket file " << addr.sun_path <<  " failed: " << error;
+            WarnL << "Delete AF_UNIX socket file " << addr.sun_path << " failed: " << error;
         }
     });
 

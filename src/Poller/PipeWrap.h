@@ -40,4 +40,3 @@ private:
 
 } /* namespace toolkit */
 #endif // !PipeWarp_h
-

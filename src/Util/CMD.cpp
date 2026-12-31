@@ -9,6 +9,7 @@
  */
 
 #include "CMD.h"
+
 #include "onceToken.h"
 
 #if defined(_WIN32)
@@ -21,8 +22,8 @@ using namespace std;
 
 namespace toolkit {
 
-//默认注册exit/quit/help/clear命令  [AUTO-TRANSLATED:1411f05e]
-//Default registration of exit/quit/help/clear commands
+// 默认注册exit/quit/help/clear命令
+// Default registration of exit/quit/help/clear commands
 static onceToken s_token([]() {
     REGIST_CMD(exit)
     REGIST_CMD(quit)
@@ -42,13 +43,13 @@ void OptionParser::operator()(mINI &all_args, int argc, char *argv[], const std:
         struct option tmp;
         for (auto &pr : _map_options) {
             auto &opt = pr.second;
-            //long opt
-            tmp.name = (char *) opt._long_opt.data();
+            // long opt
+            tmp.name = (char *)opt._long_opt.data();
             tmp.has_arg = opt._type;
             tmp.flag = nullptr;
             tmp.val = pr.first;
             vec_long_opt.emplace_back(tmp);
-            //short opt
+            // short opt
             if (!opt._short_opt) {
                 continue;
             }
@@ -76,8 +77,8 @@ void OptionParser::operator()(mINI &all_args, int argc, char *argv[], const std:
         stringstream ss;
         ss << "  未识别的选项,输入\"-h\"获取帮助.";
         if (index < 0xFF) {
-            //短参数  [AUTO-TRANSLATED:87b4c1df]
-            //Short parameters
+            // 短参数
+            // Short parameters
             auto it = _map_char_index.find(index);
             if (it == _map_char_index.end()) {
                 throw std::invalid_argument(ss.str());
@@ -98,8 +99,8 @@ void OptionParser::operator()(mINI &all_args, int argc, char *argv[], const std:
     }
     for (auto &pr : _map_options) {
         if (pr.second._default_value && all_args.find(pr.second._long_opt) == all_args.end()) {
-            //有默认值,赋值默认值  [AUTO-TRANSLATED:9a82f49c]
-            //Has default value, assigns default value
+            // 有默认值,赋值默认值
+            // Has default value, assigns default value
             all_args.emplace(pr.second._long_opt, *pr.second._default_value);
         }
     }
@@ -121,4 +122,4 @@ void OptionParser::operator()(mINI &all_args, int argc, char *argv[], const std:
     }
 }
 
-}//namespace toolkit
+} // namespace toolkit

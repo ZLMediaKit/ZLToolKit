@@ -12,6 +12,7 @@
 #define UTIL_TIMETICKER_H_
 
 #include <cassert>
+
 #include "logger.h"
 
 namespace toolkit {
@@ -27,12 +28,9 @@ public:
      * @param min_ms When the code execution time statistics is enabled, if the code execution time exceeds this parameter, a warning log is printed
      * @param ctx Log context capture, used to capture the current log code location
      * @param print_log Whether to print the code execution time
-     
-     * [AUTO-TRANSLATED:4436cf19]
      */
-    Ticker(uint64_t min_ms = 0,
-           LogContextCapture ctx = LogContextCapture(Logger::Instance(), LWarn, __FILE__, "", __LINE__),
-           bool print_log = false) : _ctx(std::move(ctx)) {
+    Ticker(uint64_t min_ms = 0, LogContextCapture ctx = LogContextCapture(Logger::Instance(), LWarn, __FILE__, "", __LINE__), bool print_log = false)
+        : _ctx(std::move(ctx)) {
         if (!print_log) {
             _ctx.clear();
         }
@@ -43,7 +41,8 @@ public:
     ~Ticker() {
         uint64_t tm = createdTime();
         if (tm > _min_ms) {
-            _ctx << "take time: " << tm << "ms" << ", thread may be overloaded";
+            _ctx << "take time: " << tm << "ms"
+                 << ", thread may be overloaded";
         } else {
             _ctx.clear();
         }
@@ -52,32 +51,20 @@ public:
     /**
      * 获取上次resetTime后至今的时间，单位毫秒
      * Get the time from the last resetTime to now, in milliseconds
-     
-     * [AUTO-TRANSLATED:739ad90a]
      */
-    uint64_t elapsedTime() const {
-        return getCurrentMillisecond() - _begin;
-    }
+    uint64_t elapsedTime() const { return getCurrentMillisecond() - _begin; }
 
     /**
      * 获取从创建至今的时间，单位毫秒
      * Get the time from creation to now, in milliseconds
-     
-     * [AUTO-TRANSLATED:83a189e2]
      */
-    uint64_t createdTime() const {
-        return getCurrentMillisecond() - _created;
-    }
+    uint64_t createdTime() const { return getCurrentMillisecond() - _created; }
 
     /**
      * 重置计时器
      * Reset the timer
-     
-     * [AUTO-TRANSLATED:2500c6f1]
      */
-    void resetTime() {
-        _begin = getCurrentMillisecond();
-    }
+    void resetTime() { _begin = getCurrentMillisecond(); }
 
 private:
     uint64_t _min_ms;
@@ -93,8 +80,6 @@ public:
      * @param reset_ms 时间戳重置间隔，没间隔reset_ms毫秒, 生成的时间戳会同步一次系统时间戳
      * This object is used to generate smooth timestamps
      * @param reset_ms Timestamp reset interval, every reset_ms milliseconds, the generated timestamp will be synchronized with the system timestamp
-     
-     * [AUTO-TRANSLATED:0ff567e7]
      */
     SmoothTicker(uint64_t reset_ms = 10000) {
         _reset_ms = reset_ms;
@@ -106,8 +91,6 @@ public:
     /**
      * 返回平滑的时间戳，防止由于网络抖动导致时间戳不平滑
      * Return a smooth timestamp, to prevent the timestamp from being unsmooth due to network jitter
-     
-     * [AUTO-TRANSLATED:26f78ae3]
      */
     uint64_t elapsedTime() {
         auto now_time = _ticker.elapsedTime();
@@ -117,8 +100,8 @@ public:
                 double elapse_time = (now_time - last_time);
                 _time_inc += (elapse_time / ++_pkt_count) / 3;
                 auto ret_time = last_time + _time_inc;
-                _last_time = (uint64_t) ret_time;
-                return (uint64_t) ret_time;
+                _last_time = (uint64_t)ret_time;
+                return (uint64_t)ret_time;
             }
             _first_time = now_time;
             _last_time = now_time;
@@ -133,15 +116,13 @@ public:
         if (elapse_time > _reset_ms) {
             _first_time = 0;
         }
-        _last_time = (uint64_t) ret_time;
-        return (uint64_t) ret_time;
+        _last_time = (uint64_t)ret_time;
+        return (uint64_t)ret_time;
     }
 
     /**
      * 时间戳重置为0开始
      * Reset the timestamp to start from 0
-     
-     * [AUTO-TRANSLATED:ca42c3d1]
      */
     void resetTime() {
         _first_time = 0;
@@ -159,13 +140,13 @@ private:
 };
 
 #if !defined(NDEBUG)
-#define TimeTicker() Ticker __ticker(5,WarnL,true)
-#define TimeTicker1(tm) Ticker __ticker1(tm,WarnL,true)
-#define TimeTicker2(tm, log) Ticker __ticker2(tm,log,true)
+#define TimeTicker() Ticker __ticker(5, WarnL, true)
+#define TimeTicker1(tm) Ticker __ticker1(tm, WarnL, true)
+#define TimeTicker2(tm, log) Ticker __ticker2(tm, log, true)
 #else
 #define TimeTicker()
 #define TimeTicker1(tm)
-#define TimeTicker2(tm,log)
+#define TimeTicker2(tm, log)
 #endif
 
 } /* namespace toolkit */

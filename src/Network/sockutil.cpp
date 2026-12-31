@@ -7,19 +7,22 @@
  * LICENSE file in the root of the source tree. All contributing project authors
  * may be found in the AUTHORS file in the root of the source tree.
  */
-#include <fcntl.h>
+#include "sockutil.h"
+
 #include <assert.h>
+#include <fcntl.h>
+
 #include <cstdio>
 #include <cstring>
 #include <mutex>
 #include <string>
 #include <unordered_map>
-#include "sockutil.h"
-#include "Util/util.h"
+
 #include "Util/logger.h"
-#include "Util/uv_errno.h"
 #include "Util/onceToken.h"
-#if defined (__APPLE__)
+#include "Util/util.h"
+#include "Util/uv_errno.h"
+#if defined(__APPLE__)
 #include <ifaddrs.h>
 #include <netinet/tcp.h>
 #endif
@@ -28,13 +31,13 @@ using namespace std;
 namespace toolkit {
 
 #if defined(_WIN32)
-static onceToken g_token([]() {
-    WORD wVersionRequested = MAKEWORD(2, 2);
-    WSADATA wsaData;
-    WSAStartup(wVersionRequested, &wsaData);
-}, []() {
-    WSACleanup();
-});
+static onceToken g_token(
+    []() {
+        WORD wVersionRequested = MAKEWORD(2, 2);
+        WSADATA wsaData;
+        WSAStartup(wVersionRequested, &wsaData);
+    },
+    []() { WSACleanup(); });
 int ioctl(int fd, long cmd, u_long *ptr) {
     return ioctlsocket(fd, cmd, ptr);
 }
@@ -50,14 +53,9 @@ const char *inet_ntop(int af, const void *src, char *dst, socklen_t size) {
     ss.ss_family = af;
 
     switch (af) {
-    case AF_INET:
-        ((struct sockaddr_in *)&ss)->sin_addr = *(struct in_addr *)src;
-        break;
-    case AF_INET6:
-        ((struct sockaddr_in6 *)&ss)->sin6_addr = *(struct in6_addr *)src;
-        break;
-    default:
-        return NULL;
+        case AF_INET: ((struct sockaddr_in *)&ss)->sin_addr = *(struct in_addr *)src; break;
+        case AF_INET6: ((struct sockaddr_in6 *)&ss)->sin6_addr = *(struct in6_addr *)src; break;
+        default: return NULL;
     }
     /* cannot direclty use &size because of strict aliasing rules */
     return (WSAAddressToString((struct sockaddr *)&ss, sizeof(ss), NULL, dst, &s) == 0) ? dst : NULL;
@@ -74,12 +72,8 @@ int inet_pton(int af, const char *src, void *dst) {
 
     if (WSAStringToAddress(src_copy, af, NULL, (struct sockaddr *)&ss, &size) == 0) {
         switch (af) {
-        case AF_INET:
-            *(struct in_addr *)dst = ((struct sockaddr_in *)&ss)->sin_addr;
-            return 1;
-        case AF_INET6:
-            *(struct in6_addr *)dst = ((struct sockaddr_in6 *)&ss)->sin6_addr;
-            return 1;
+            case AF_INET: *(struct in_addr *)dst = ((struct sockaddr_in *)&ss)->sin_addr; return 1;
+            case AF_INET6: *(struct in6_addr *)dst = ((struct sockaddr_in6 *)&ss)->sin6_addr; return 1;
         }
     }
     return 0;
@@ -90,7 +84,7 @@ int inet_pton(int af, const char *src, void *dst) {
 static inline string my_inet_ntop(int af, const void *addr) {
     string ret;
     ret.resize(128);
-    if (!inet_ntop(af, const_cast<void*>(addr), (char *) ret.data(), ret.size())) {
+    if (!inet_ntop(af, const_cast<void *>(addr), (char *)ret.data(), ret.size())) {
         ret.clear();
     } else {
         ret.resize(strlen(ret.data()));
@@ -145,13 +139,13 @@ uint16_t SockUtil::inet_port(const struct sockaddr *addr) {
 
 int SockUtil::setCloseWait(int fd, int second) {
     linger m_sLinger;
-    //在调用closesocket()时还有数据未发送完，允许等待  [AUTO-TRANSLATED:8744ea4d]
-    //Allow waiting when calling closesocket() with data still to be sent
-    // 若m_sLinger.l_onoff=0;则调用closesocket()后强制关闭  [AUTO-TRANSLATED:07e5d642]
-    //Force close after calling closesocket() if m_sLinger.l_onoff = 0
+    // 在调用closesocket()时还有数据未发送完，允许等待
+    // Allow waiting when calling closesocket() with data still to be sent
+    // 若m_sLinger.l_onoff=0;则调用closesocket()后强制关闭
+    // Force close after calling closesocket() if m_sLinger.l_onoff = 0
     m_sLinger.l_onoff = (second > 0);
-    m_sLinger.l_linger = second; //设置等待时间为x秒
-    int ret = setsockopt(fd, SOL_SOCKET, SO_LINGER, (char *) &m_sLinger, sizeof(linger));
+    m_sLinger.l_linger = second; // 设置等待时间为x秒
+    int ret = setsockopt(fd, SOL_SOCKET, SO_LINGER, (char *)&m_sLinger, sizeof(linger));
     if (ret == -1) {
 #ifndef _WIN32
         TraceL << "setsockopt SO_LINGER failed";
@@ -162,7 +156,7 @@ int SockUtil::setCloseWait(int fd, int second) {
 
 int SockUtil::setNoDelay(int fd, bool on) {
     int opt = on ? 1 : 0;
-    int ret = setsockopt(fd, IPPROTO_TCP, TCP_NODELAY, (char *) &opt, static_cast<socklen_t>(sizeof(opt)));
+    int ret = setsockopt(fd, IPPROTO_TCP, TCP_NODELAY, (char *)&opt, static_cast<socklen_t>(sizeof(opt)));
     if (ret == -1) {
         TraceL << "setsockopt TCP_NODELAY failed";
     }
@@ -171,14 +165,14 @@ int SockUtil::setNoDelay(int fd, bool on) {
 
 int SockUtil::setReuseable(int fd, bool on, bool reuse_port) {
     int opt = on ? 1 : 0;
-    int ret = setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, (char *) &opt, static_cast<socklen_t>(sizeof(opt)));
+    int ret = setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, (char *)&opt, static_cast<socklen_t>(sizeof(opt)));
     if (ret == -1) {
         TraceL << "setsockopt SO_REUSEADDR failed";
         return ret;
     }
 #if defined(SO_REUSEPORT)
     if (reuse_port) {
-        ret = setsockopt(fd, SOL_SOCKET, SO_REUSEPORT, (char *) &opt, static_cast<socklen_t>(sizeof(opt)));
+        ret = setsockopt(fd, SOL_SOCKET, SO_REUSEPORT, (char *)&opt, static_cast<socklen_t>(sizeof(opt)));
         if (ret == -1) {
             TraceL << "setsockopt SO_REUSEPORT failed";
         }
@@ -189,7 +183,7 @@ int SockUtil::setReuseable(int fd, bool on, bool reuse_port) {
 
 int SockUtil::setBroadcast(int fd, bool on) {
     int opt = on ? 1 : 0;
-    int ret = setsockopt(fd, SOL_SOCKET, SO_BROADCAST, (char *) &opt, static_cast<socklen_t>(sizeof(opt)));
+    int ret = setsockopt(fd, SOL_SOCKET, SO_BROADCAST, (char *)&opt, static_cast<socklen_t>(sizeof(opt)));
     if (ret == -1) {
         TraceL << "setsockopt SO_BROADCAST failed";
     }
@@ -199,28 +193,28 @@ int SockUtil::setBroadcast(int fd, bool on) {
 int SockUtil::setKeepAlive(int fd, bool on, int interval, int idle, int times) {
     // Enable/disable the keep-alive option
     int opt = on ? 1 : 0;
-    int ret = setsockopt(fd, SOL_SOCKET, SO_KEEPALIVE, (char *) &opt, static_cast<socklen_t>(sizeof(opt)));
+    int ret = setsockopt(fd, SOL_SOCKET, SO_KEEPALIVE, (char *)&opt, static_cast<socklen_t>(sizeof(opt)));
     if (ret == -1) {
         TraceL << "setsockopt SO_KEEPALIVE failed";
     }
 #if !defined(_WIN32)
 #if !defined(SOL_TCP) && defined(IPPROTO_TCP)
-  #define SOL_TCP IPPROTO_TCP
+#define SOL_TCP IPPROTO_TCP
 #endif
 #if !defined(TCP_KEEPIDLE) && defined(TCP_KEEPALIVE)
-  #define TCP_KEEPIDLE TCP_KEEPALIVE
+#define TCP_KEEPIDLE TCP_KEEPALIVE
 #endif
     // Set the keep-alive parameters
     if (on && interval > 0 && ret != -1) {
-        ret = setsockopt(fd, SOL_TCP, TCP_KEEPIDLE, (char *) &idle, static_cast<socklen_t>(sizeof(idle)));
+        ret = setsockopt(fd, SOL_TCP, TCP_KEEPIDLE, (char *)&idle, static_cast<socklen_t>(sizeof(idle)));
         if (ret == -1) {
             TraceL << "setsockopt TCP_KEEPIDLE failed";
         }
-        ret = setsockopt(fd, SOL_TCP, TCP_KEEPINTVL, (char *) &interval, static_cast<socklen_t>(sizeof(interval)));
+        ret = setsockopt(fd, SOL_TCP, TCP_KEEPINTVL, (char *)&interval, static_cast<socklen_t>(sizeof(interval)));
         if (ret == -1) {
             TraceL << "setsockopt TCP_KEEPINTVL failed";
         }
-        ret = setsockopt(fd, SOL_TCP, TCP_KEEPCNT, (char *) &times, static_cast<socklen_t>(sizeof(times)));
+        ret = setsockopt(fd, SOL_TCP, TCP_KEEPCNT, (char *)&times, static_cast<socklen_t>(sizeof(times)));
         if (ret == -1) {
             TraceL << "setsockopt TCP_KEEPCNT failed";
         }
@@ -256,7 +250,7 @@ int SockUtil::setCloExec(int fd, bool on) {
 int SockUtil::setNoSigpipe(int fd) {
 #if defined(SO_NOSIGPIPE)
     int set = 1;
-    auto ret = setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, (char *) &set, sizeof(int));
+    auto ret = setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, (char *)&set, sizeof(int));
     if (ret == -1) {
         TraceL << "setsockopt SO_NOSIGPIPE failed";
     }
@@ -271,8 +265,8 @@ int SockUtil::setNoBlocked(int fd, bool noblock) {
     unsigned long ul = noblock;
 #else
     int ul = noblock;
-#endif //defined(_WIN32)
-    int ret = ioctl(fd, FIONBIO, &ul); //设置为非阻塞模式
+#endif // defined(_WIN32)
+    int ret = ioctl(fd, FIONBIO, &ul); // 设置为非阻塞模式
     if (ret == -1) {
         TraceL << "ioctl FIONBIO failed";
     }
@@ -285,7 +279,7 @@ int SockUtil::setRecvBuf(int fd, int size) {
         // use the system default value
         return 0;
     }
-    int ret = setsockopt(fd, SOL_SOCKET, SO_RCVBUF, (char *) &size, sizeof(size));
+    int ret = setsockopt(fd, SOL_SOCKET, SO_RCVBUF, (char *)&size, sizeof(size));
     if (ret == -1) {
         TraceL << "setsockopt SO_RCVBUF failed";
     }
@@ -296,7 +290,7 @@ int SockUtil::setSendBuf(int fd, int size) {
     if (size <= 0) {
         return 0;
     }
-    int ret = setsockopt(fd, SOL_SOCKET, SO_SNDBUF, (char *) &size, sizeof(size));
+    int ret = setsockopt(fd, SOL_SOCKET, SO_SNDBUF, (char *)&size, sizeof(size));
     if (ret == -1) {
         TraceL << "setsockopt SO_SNDBUF failed";
     }
@@ -310,8 +304,9 @@ public:
         return instance;
     }
 
-    bool getDomainIP(const char *host, sockaddr_storage &storage, int ai_family = AF_INET,
-                     int ai_socktype = SOCK_STREAM, int ai_protocol = IPPROTO_TCP, int expire_sec = 60) {
+    bool getDomainIP(
+        const char *host, sockaddr_storage &storage, int ai_family = AF_INET, int ai_socktype = SOCK_STREAM, int ai_protocol = IPPROTO_TCP,
+        int expire_sec = 60) {
         try {
             storage = SockUtil::make_sockaddr(host, 0);
             return true;
@@ -342,13 +337,13 @@ private:
         lock_guard<mutex> lck(_mtx);
         auto it = _dns_cache.find(host);
         if (it == _dns_cache.end()) {
-            //没有记录  [AUTO-TRANSLATED:e99e45df]
-            //No record
+            // 没有记录
+            // No record
             return nullptr;
         }
         if (it->second.create_time + expireSec < time(nullptr)) {
-            //已过期  [AUTO-TRANSLATED:5dbe0c9a]
-            //Expired
+            // 已过期
+            // Expired
             _dns_cache.erase(it);
             return nullptr;
         }
@@ -365,8 +360,8 @@ private:
 
     std::shared_ptr<struct addrinfo> getSystemDomainIP(const char *host) {
         struct addrinfo *answer = nullptr;
-        //阻塞式dns解析，可能被打断  [AUTO-TRANSLATED:89c8546f]
-        //Blocking DNS resolution, may be interrupted
+        // 阻塞式dns解析，可能被打断
+        // Blocking DNS resolution, may be interrupted
         int ret = -1;
         do {
             ret = getaddrinfo(host, nullptr, nullptr, &answer);
@@ -395,13 +390,12 @@ private:
     unordered_map<string, DnsItem> _dns_cache;
 };
 
-bool SockUtil::getDomainIP(const char *host, uint16_t port, struct sockaddr_storage &addr,
-                           int ai_family, int ai_socktype, int ai_protocol, int expire_sec) {
+bool SockUtil::getDomainIP(const char *host, uint16_t port, struct sockaddr_storage &addr, int ai_family, int ai_socktype, int ai_protocol, int expire_sec) {
     bool flag = DnsCache::Instance().getDomainIP(host, addr, ai_family, ai_socktype, ai_protocol, expire_sec);
     if (flag) {
-        switch (addr.ss_family ) {
-            case AF_INET : ((sockaddr_in *) &addr)->sin_port = htons(port); break;
-            case AF_INET6 : ((sockaddr_in6 *) &addr)->sin6_port = htons(port); break;
+        switch (addr.ss_family) {
+            case AF_INET: ((sockaddr_in *)&addr)->sin_port = htons(port); break;
+            case AF_INET6: ((sockaddr_in6 *)&addr)->sin6_port = htons(port); break;
             default: break;
         }
     }
@@ -429,7 +423,7 @@ static int bind_sock6(int fd, const char *ifr_ip, uint16_t port) {
         }
         addr.sin6_addr = IN6ADDR_ANY_INIT;
     }
-    if (::bind(fd, (struct sockaddr *) &addr, sizeof(addr)) == -1) {
+    if (::bind(fd, (struct sockaddr *)&addr, sizeof(addr)) == -1) {
         WarnL << "Bind socket failed: " << get_uv_errmsg(true);
         return -1;
     }
@@ -448,7 +442,7 @@ static int bind_sock4(int fd, const char *ifr_ip, uint16_t port) {
         }
         addr.sin_addr.s_addr = INADDR_ANY;
     }
-    if (::bind(fd, (struct sockaddr *) &addr, sizeof(addr)) == -1) {
+    if (::bind(fd, (struct sockaddr *)&addr, sizeof(addr)) == -1) {
         WarnL << "Bind socket failed: " << get_uv_errmsg(true);
         return -1;
     }
@@ -465,15 +459,15 @@ static int bind_sock(int fd, const char *ifr_ip, uint16_t port, int family) {
 
 int SockUtil::connect(const char *host, uint16_t port, bool async, const char *local_ip, uint16_t local_port) {
     sockaddr_storage addr;
-    //优先使用ipv4地址  [AUTO-TRANSLATED:b7857afe]
-    //Prefer IPv4 address
+    // 优先使用ipv4地址
+    // Prefer IPv4 address
     if (!getDomainIP(host, port, addr, AF_INET, SOCK_STREAM, IPPROTO_TCP)) {
-        //dns解析失败  [AUTO-TRANSLATED:1d0cd32d]
-        //DNS resolution failed
+        // dns解析失败
+        // DNS resolution failed
         return -1;
     }
 
-    int sockfd = (int) socket(addr.ss_family, SOCK_STREAM, IPPROTO_TCP);
+    int sockfd = (int)socket(addr.ss_family, SOCK_STREAM, IPPROTO_TCP);
     if (sockfd < 0) {
         WarnL << "Create socket failed: " << host;
         return -1;
@@ -493,14 +487,14 @@ int SockUtil::connect(const char *host, uint16_t port, bool async, const char *l
         return -1;
     }
 
-    if (::connect(sockfd, (sockaddr *) &addr, get_sock_len((sockaddr *)&addr)) == 0) {
-        //同步连接成功  [AUTO-TRANSLATED:da143548]
-        //Synchronous connection successful
+    if (::connect(sockfd, (sockaddr *)&addr, get_sock_len((sockaddr *)&addr)) == 0) {
+        // 同步连接成功
+        // Synchronous connection successful
         return sockfd;
     }
     if (async && get_uv_error(true) == UV_EAGAIN) {
-        //异步连接成功  [AUTO-TRANSLATED:44ac1cad]
-        //Asynchronous connection successful
+        // 异步连接成功
+        // Asynchronous connection successful
         return sockfd;
     }
     WarnL << "Connect socket to " << host << " " << port << " failed: " << get_uv_errmsg(true);
@@ -525,8 +519,8 @@ int SockUtil::listen(const uint16_t port, const char *local_ip, int back_log) {
         return -1;
     }
 
-    //开始监听  [AUTO-TRANSLATED:4404b1a8]
-    //Start listening
+    // 开始监听
+    // Start listening
     if (::listen(fd, back_log) == -1) {
         WarnL << "Listen socket failed: " << get_uv_errmsg(true);
         close(fd);
@@ -540,7 +534,7 @@ int SockUtil::getSockError(int fd) {
     int opt;
     socklen_t optLen = static_cast<socklen_t>(sizeof(opt));
 
-    if (getsockopt(fd, SOL_SOCKET, SO_ERROR, (char *) &opt, &optLen) < 0) {
+    if (getsockopt(fd, SOL_SOCKET, SO_ERROR, (char *)&opt, &optLen) < 0) {
         return get_uv_error(true);
     } else {
         return uv_translate_posix_error(opt);
@@ -581,24 +575,23 @@ static uint16_t get_socket_port(int fd, getsockname_type func) {
     return SockUtil::inet_port((struct sockaddr *)&addr);
 }
 
-bool SockUtil::is_same_addr(const struct sockaddr* a, const struct sockaddr* b) {
+bool SockUtil::is_same_addr(const struct sockaddr *a, const struct sockaddr *b) {
     if (a->sa_family != b->sa_family) {
         return false;
     }
 
     switch (a->sa_family) {
         case AF_INET: {
-            const struct sockaddr_in* a_in = reinterpret_cast<const struct sockaddr_in*>(a);
-            const struct sockaddr_in* b_in = reinterpret_cast<const struct sockaddr_in*>(b);
+            const struct sockaddr_in *a_in = reinterpret_cast<const struct sockaddr_in *>(a);
+            const struct sockaddr_in *b_in = reinterpret_cast<const struct sockaddr_in *>(b);
             return a_in->sin_addr.s_addr == b_in->sin_addr.s_addr && a_in->sin_port == b_in->sin_port;
         }
         case AF_INET6: {
-            const struct sockaddr_in6* a_in6 = reinterpret_cast<const struct sockaddr_in6*>(a);
-            const struct sockaddr_in6* b_in6 = reinterpret_cast<const struct sockaddr_in6*>(b);
+            const struct sockaddr_in6 *a_in6 = reinterpret_cast<const struct sockaddr_in6 *>(a);
+            const struct sockaddr_in6 *b_in6 = reinterpret_cast<const struct sockaddr_in6 *>(b);
             return memcmp(&a_in6->sin6_addr, &b_in6->sin6_addr, sizeof(a_in6->sin6_addr)) == 0 && a_in6->sin6_port == b_in6->sin6_port;
         }
-        default:
-            return false;
+        default: return false;
     }
 }
 
@@ -619,8 +612,8 @@ uint16_t SockUtil::get_peer_port(int fd) {
 }
 
 #if defined(__APPLE__)
-template<typename FUN>
-void for_each_netAdapter_apple(FUN &&fun) { //type: struct ifaddrs *
+template <typename FUN>
+void for_each_netAdapter_apple(FUN &&fun) { // type: struct ifaddrs *
     struct ifaddrs *interfaces = nullptr;
     struct ifaddrs *adapter = nullptr;
     if (getifaddrs(&interfaces) == 0) {
@@ -636,17 +629,17 @@ void for_each_netAdapter_apple(FUN &&fun) { //type: struct ifaddrs *
         freeifaddrs(interfaces);
     }
 }
-#endif //defined(__APPLE__)
+#endif // defined(__APPLE__)
 
 #if defined(_WIN32)
-template<typename FUN>
-void for_each_netAdapter_win32(FUN && fun) { //type: PIP_ADAPTER_INFO
+template <typename FUN>
+void for_each_netAdapter_win32(FUN &&fun) { // type: PIP_ADAPTER_INFO
     unsigned long nSize = sizeof(IP_ADAPTER_INFO);
-    PIP_ADAPTER_INFO adapterList = (PIP_ADAPTER_INFO)new char[nSize];
+    PIP_ADAPTER_INFO adapterList = (PIP_ADAPTER_INFO) new char[nSize];
     int nRet = GetAdaptersInfo(adapterList, &nSize);
     if (ERROR_BUFFER_OVERFLOW == nRet) {
         delete[] adapterList;
-        adapterList = (PIP_ADAPTER_INFO)new char[nSize];
+        adapterList = (PIP_ADAPTER_INFO) new char[nSize];
         nRet = GetAdaptersInfo(adapterList, &nSize);
     }
     auto adapterPtr = adapterList;
@@ -656,19 +649,19 @@ void for_each_netAdapter_win32(FUN && fun) { //type: PIP_ADAPTER_INFO
         }
         adapterPtr = adapterPtr->Next;
     }
-    //释放内存空间  [AUTO-TRANSLATED:5310c138]
-    //Release memory space
+    // 释放内存空间
+    // Release memory space
     delete[] adapterList;
 }
-#endif //defined(_WIN32)
+#endif // defined(_WIN32)
 
 #if !defined(_WIN32) && !defined(__APPLE__)
-template<typename FUN>
-void for_each_netAdapter_posix(FUN &&fun){ //type: struct ifreq *
+template <typename FUN>
+void for_each_netAdapter_posix(FUN &&fun) { // type: struct ifreq *
     struct ifconf ifconf;
     char buf[1024 * 10];
-    //初始化ifconf  [AUTO-TRANSLATED:d9c144ee]
-    //Initialize ifconf
+    // 初始化ifconf
+    // Initialize ifconf
     ifconf.ifc_len = sizeof(buf);
     ifconf.ifc_buf = buf;
     int sockfd = ::socket(AF_INET, SOCK_DGRAM, 0);
@@ -676,48 +669,39 @@ void for_each_netAdapter_posix(FUN &&fun){ //type: struct ifreq *
         WarnL << "Create socket failed: " << get_uv_errmsg(true);
         return;
     }
-    if (-1 == ioctl(sockfd, SIOCGIFCONF, &ifconf)) {    //获取所有接口信息
+    if (-1 == ioctl(sockfd, SIOCGIFCONF, &ifconf)) { // 获取所有接口信息
         WarnL << "ioctl SIOCGIFCONF failed: " << get_uv_errmsg(true);
         close(sockfd);
         return;
     }
     close(sockfd);
-    //接下来一个一个的获取IP地址  [AUTO-TRANSLATED:6484a8b6]
-    //Get IP addresses one by one next
-    struct ifreq * adapter = (struct ifreq*) buf;
-    for (int i = (ifconf.ifc_len / sizeof(struct ifreq)); i > 0; --i,++adapter) {
-        if(fun(adapter)){
+    // 接下来一个一个的获取IP地址
+    // Get IP addresses one by one next
+    struct ifreq *adapter = (struct ifreq *)buf;
+    for (int i = (ifconf.ifc_len / sizeof(struct ifreq)); i > 0; --i, ++adapter) {
+        if (fun(adapter)) {
             break;
         }
     }
 }
-#endif //!defined(_WIN32) && !defined(__APPLE__)
+#endif // !defined(_WIN32) && !defined(__APPLE__)
 
 bool check_ip(string &address, const string &ip) {
     if (ip != "127.0.0.1" && ip != "0.0.0.0") {
         /*获取一个有效IP
          /* Get a valid IP
-         * [AUTO-TRANSLATED:72b34922]
          */
         address = ip;
         uint32_t addressInNetworkOrder = htonl(inet_addr(ip.data()));
         if (/*(addressInNetworkOrder >= 0x0A000000 && addressInNetworkOrder < 0x0E000000) ||*/
-            (addressInNetworkOrder >= 0xAC100000 && addressInNetworkOrder < 0xAC200000) ||
-            (addressInNetworkOrder >= 0xC0A80000 && addressInNetworkOrder < 0xC0A90000)) {
-            //A类私有IP地址：  [AUTO-TRANSLATED:ef542777]
-            //A-class private IP address:
-            //10.0.0.0～10.255.255.255  [AUTO-TRANSLATED:dbbf8c5f]
-            //10.0.0.0～10.255.255.255
-            //B类私有IP地址：  [AUTO-TRANSLATED:7dfef625]
-            //B-class private IP address:
-            //172.16.0.0～172.31.255.255  [AUTO-TRANSLATED:a96262fa]
-            //172.16.0.0～172.31.255.255
-            //C类私有IP地址：  [AUTO-TRANSLATED:dc37505e]
-            //C-class private IP address:
-            //192.168.0.0～192.168.255.255  [AUTO-TRANSLATED:c8c47e43]
-            //192.168.0.0～192.168.255.255
-            //如果是私有地址 说明在nat内部  [AUTO-TRANSLATED:92007abb]
-            //If it's a private address, it's inside the NAT
+            (addressInNetworkOrder >= 0xAC100000 && addressInNetworkOrder < 0xAC200000)
+            || (addressInNetworkOrder >= 0xC0A80000 && addressInNetworkOrder < 0xC0A90000)) {
+            // B类私有IP地址：172.16.0.0～172.31.255.255
+            // C类私有IP地址：192.168.0.0～192.168.255.255
+            // B-class private IP address: 172.16.0.0～172.31.255.255
+            // C-class private IP address: 192.168.0.0～192.168.255.255
+            // 如果是私有地址 说明在nat内部
+            // If it's a private address, it's inside the NAT
 
             /* 优先采用局域网地址，该地址很可能是wifi地址
              * 一般来说,无线路由器分配的地址段是BC类私有ip地址
@@ -725,8 +709,6 @@ bool check_ip(string &address, const string &ip) {
              /* Prefer to use the local area network address, this address is likely to be the WiFi address
              * Generally, the address segment allocated by the wireless router is a BC-class private IP address
              * While A-class addresses are often used for cellular mobile networks
-             
-             * [AUTO-TRANSLATED:134ad072]
              */
             return true;
         }
@@ -754,7 +736,7 @@ string SockUtil::get_local_ip() {
             if (strstr(adapter->AdapterName, "docker")) {
                 return false;
             }
-            if(check_ip(address,ip)){
+            if (check_ip(address, ip)) {
                 return true;
             }
             ipAddr = ipAddr->Next;
@@ -764,19 +746,19 @@ string SockUtil::get_local_ip() {
     return address;
 #else
     string address = "127.0.0.1";
-    for_each_netAdapter_posix([&](struct ifreq *adapter){
+    for_each_netAdapter_posix([&](struct ifreq *adapter) {
         string ip = SockUtil::inet_ntoa(&(adapter->ifr_addr));
         if (strstr(adapter->ifr_name, "docker")) {
             return false;
         }
-        return check_ip(address,ip);
+        return check_ip(address, ip);
     });
     return address;
 #endif
 }
 
-vector<map<string, string> > SockUtil::getInterfaceList() {
-    vector<map<string, string> > ret;
+vector<map<string, string>> SockUtil::getInterfaceList() {
+    vector<map<string, string>> ret;
 #if defined(__APPLE__)
     for_each_netAdapter_apple([&](struct ifaddrs *adapter) {
         map<string, string> obj;
@@ -789,7 +771,7 @@ vector<map<string, string> > SockUtil::getInterfaceList() {
     for_each_netAdapter_win32([&](PIP_ADAPTER_INFO adapter) {
         IP_ADDR_STRING *ipAddr = &(adapter->IpAddressList);
         while (ipAddr) {
-            map<string,string> obj;
+            map<string, string> obj;
             obj["ip"] = ipAddr->IpAddress.String;
             obj["name"] = adapter->AdapterName;
             ret.emplace_back(std::move(obj));
@@ -798,8 +780,8 @@ vector<map<string, string> > SockUtil::getInterfaceList() {
         return false;
     });
 #else
-    for_each_netAdapter_posix([&](struct ifreq *adapter){
-        map<string,string> obj;
+    for_each_netAdapter_posix([&](struct ifreq *adapter) {
+        map<string, string> obj;
         obj["ip"] = SockUtil::inet_ntoa(&(adapter->ifr_addr));
         obj["name"] = adapter->ifr_name;
         ret.emplace_back(std::move(obj));
@@ -841,12 +823,12 @@ int SockUtil::dissolveUdpSock(int fd) {
     }
     addr.ss_family = AF_UNSPEC;
     if (-1 == ::connect(fd, (struct sockaddr *)&addr, addr_len) && get_uv_error() != UV_EAFNOSUPPORT) {
-        // mac/ios时返回EAFNOSUPPORT错误  [AUTO-TRANSLATED:bbe0621c]
-        //Returns EAFNOSUPPORT error on Mac/IOS
+        // mac/ios时返回EAFNOSUPPORT错误
+        // Returns EAFNOSUPPORT error on Mac/IOS
         WarnL << "Connect socket AF_UNSPEC failed: " << get_uv_errmsg(true);
         return -1;
     }
-   return 0;
+    return 0;
 }
 
 string SockUtil::get_ifr_ip(const char *if_name) {
@@ -864,10 +846,10 @@ string SockUtil::get_ifr_ip(const char *if_name) {
     string ret;
     for_each_netAdapter_win32([&](PIP_ADAPTER_INFO adapter) {
         IP_ADDR_STRING *ipAddr = &(adapter->IpAddressList);
-        while (ipAddr){
-            if (strcmp(if_name,adapter->AdapterName) == 0){
-                //ip匹配到了  [AUTO-TRANSLATED:6224132d]
-                //IP matched
+        while (ipAddr) {
+            if (strcmp(if_name, adapter->AdapterName) == 0) {
+                // ip匹配到了
+                // IP matched
                 ret.assign(ipAddr->IpAddress.String);
                 return true;
             }
@@ -878,8 +860,8 @@ string SockUtil::get_ifr_ip(const char *if_name) {
     return ret;
 #else
     string ret;
-    for_each_netAdapter_posix([&](struct ifreq *adapter){
-        if(strcmp(adapter->ifr_name,if_name) == 0) {
+    for_each_netAdapter_posix([&](struct ifreq *adapter) {
+        if (strcmp(adapter->ifr_name, if_name) == 0) {
             ret = SockUtil::inet_ntoa(&(adapter->ifr_addr));
             return true;
         }
@@ -905,10 +887,10 @@ string SockUtil::get_ifr_name(const char *local_ip) {
     string ret = "en0";
     for_each_netAdapter_win32([&](PIP_ADAPTER_INFO adapter) {
         IP_ADDR_STRING *ipAddr = &(adapter->IpAddressList);
-        while (ipAddr){
-            if (strcmp(local_ip,ipAddr->IpAddress.String) == 0){
-                //ip匹配到了  [AUTO-TRANSLATED:6224132d]
-                //IP matched
+        while (ipAddr) {
+            if (strcmp(local_ip, ipAddr->IpAddress.String) == 0) {
+                // ip匹配到了
+                // IP matched
                 ret.assign(adapter->AdapterName);
                 return true;
             }
@@ -919,9 +901,9 @@ string SockUtil::get_ifr_name(const char *local_ip) {
     return ret;
 #else
     string ret = "en0";
-    for_each_netAdapter_posix([&](struct ifreq *adapter){
+    for_each_netAdapter_posix([&](struct ifreq *adapter) {
         string ip = SockUtil::inet_ntoa(&(adapter->ifr_addr));
-        if(ip == local_ip) {
+        if (ip == local_ip) {
             ret = adapter->ifr_name;
             return true;
         }
@@ -945,12 +927,12 @@ string SockUtil::get_ifr_mask(const char *if_name) {
 #elif defined(_WIN32)
     string ret;
     for_each_netAdapter_win32([&](PIP_ADAPTER_INFO adapter) {
-        if (strcmp(if_name,adapter->AdapterName) == 0){
-            //找到了该网卡  [AUTO-TRANSLATED:c56438bb]
-            //Found the network card
+        if (strcmp(if_name, adapter->AdapterName) == 0) {
+            // 找到了该网卡
+            // Found the network card
             IP_ADDR_STRING *ipAddr = &(adapter->IpAddressList);
-            //获取第一个ip的子网掩码  [AUTO-TRANSLATED:b6df1b9d]
-            //Get the subnet mask of the first IP
+            // 获取第一个ip的子网掩码
+            // Get the subnet mask of the first IP
             ret.assign(ipAddr->IpMask.String);
             return true;
         }
@@ -992,8 +974,8 @@ string SockUtil::get_ifr_brdaddr(const char *if_name) {
     string ret;
     for_each_netAdapter_win32([&](PIP_ADAPTER_INFO adapter) {
         if (strcmp(if_name, adapter->AdapterName) == 0) {
-            //找到该网卡  [AUTO-TRANSLATED:23a900ba]
-            //Found the network card
+            // 找到该网卡
+            // Found the network card
             IP_ADDR_STRING *ipAddr = &(adapter->IpAddressList);
             in_addr broadcast;
             broadcast.S_un.S_addr = (inet_addr(ipAddr->IpAddress.String) & inet_addr(ipAddr->IpMask.String)) | (~inet_addr(ipAddr->IpMask.String));
@@ -1006,7 +988,7 @@ string SockUtil::get_ifr_brdaddr(const char *if_name) {
 #else
     int fd;
     struct ifreq ifr_mask;
-    fd = socket( AF_INET, SOCK_STREAM, 0);
+    fd = socket(AF_INET, SOCK_STREAM, 0);
     if (fd == -1) {
         WarnL << "Create socket failed: " << get_uv_errmsg(true);
         return "";
@@ -1036,7 +1018,7 @@ static void clearMulticastAllSocketOption(int socket) {
     // When set to 0, it ensures that we receive only packets that were sent to the specified IP multicast address,
     // even if some other process on the same system has joined a different multicast group with the same port number.
     int multicastAll = 0;
-    (void)setsockopt(socket, IPPROTO_IP, IP_MULTICAST_ALL, (void*)&multicastAll, sizeof multicastAll);
+    (void)setsockopt(socket, IPPROTO_IP, IP_MULTICAST_ALL, (void *)&multicastAll, sizeof multicastAll);
     // Ignore the call's result.  Should it fail, we'll still receive packets (just perhaps more than intended)
 #endif
 }
@@ -1044,7 +1026,7 @@ static void clearMulticastAllSocketOption(int socket) {
 int SockUtil::setMultiTTL(int fd, uint8_t ttl) {
     int ret = -1;
 #if defined(IP_MULTICAST_TTL)
-    ret = setsockopt(fd, IPPROTO_IP, IP_MULTICAST_TTL, (char *) &ttl, sizeof(ttl));
+    ret = setsockopt(fd, IPPROTO_IP, IP_MULTICAST_TTL, (char *)&ttl, sizeof(ttl));
     if (ret == -1) {
         TraceL << "setsockopt IP_MULTICAST_TTL failed";
     }
@@ -1058,7 +1040,7 @@ int SockUtil::setMultiIF(int fd, const char *local_ip) {
 #if defined(IP_MULTICAST_IF)
     struct in_addr addr;
     addr.s_addr = inet_addr(local_ip);
-    ret = setsockopt(fd, IPPROTO_IP, IP_MULTICAST_IF, (char *) &addr, sizeof(addr));
+    ret = setsockopt(fd, IPPROTO_IP, IP_MULTICAST_IF, (char *)&addr, sizeof(addr));
     if (ret == -1) {
         TraceL << "setsockopt IP_MULTICAST_IF failed";
     }
@@ -1071,7 +1053,7 @@ int SockUtil::setMultiLOOP(int fd, bool accept) {
     int ret = -1;
 #if defined(IP_MULTICAST_LOOP)
     uint8_t loop = accept;
-    ret = setsockopt(fd, IPPROTO_IP, IP_MULTICAST_LOOP, (char *) &loop, sizeof(loop));
+    ret = setsockopt(fd, IPPROTO_IP, IP_MULTICAST_LOOP, (char *)&loop, sizeof(loop));
     if (ret == -1) {
         TraceL << "setsockopt IP_MULTICAST_LOOP failed";
     }
@@ -1086,7 +1068,7 @@ int SockUtil::joinMultiAddr(int fd, const char *addr, const char *local_ip) {
     struct ip_mreq imr;
     imr.imr_multiaddr.s_addr = inet_addr(addr);
     imr.imr_interface.s_addr = inet_addr(local_ip);
-    ret = setsockopt(fd, IPPROTO_IP, IP_ADD_MEMBERSHIP, (char *) &imr, sizeof(struct ip_mreq));
+    ret = setsockopt(fd, IPPROTO_IP, IP_ADD_MEMBERSHIP, (char *)&imr, sizeof(struct ip_mreq));
     if (ret == -1) {
         TraceL << "setsockopt IP_ADD_MEMBERSHIP failed: " << get_uv_errmsg(true);
     }
@@ -1101,7 +1083,7 @@ int SockUtil::leaveMultiAddr(int fd, const char *addr, const char *local_ip) {
     struct ip_mreq imr;
     imr.imr_multiaddr.s_addr = inet_addr(addr);
     imr.imr_interface.s_addr = inet_addr(local_ip);
-    ret = setsockopt(fd, IPPROTO_IP, IP_DROP_MEMBERSHIP, (char *) &imr, sizeof(struct ip_mreq));
+    ret = setsockopt(fd, IPPROTO_IP, IP_DROP_MEMBERSHIP, (char *)&imr, sizeof(struct ip_mreq));
     if (ret == -1) {
         TraceL << "setsockopt IP_DROP_MEMBERSHIP failed: " << get_uv_errmsg(true);
     }
@@ -1110,7 +1092,7 @@ int SockUtil::leaveMultiAddr(int fd, const char *addr, const char *local_ip) {
     return ret;
 }
 
-template<typename A, typename B>
+template <typename A, typename B>
 static inline void write4Byte(A &&a, B &&b) {
     memcpy(&a, &b, sizeof(a));
 }
@@ -1124,7 +1106,7 @@ int SockUtil::joinMultiAddrFilter(int fd, const char *addr, const char *src_ip, 
     write4Byte(imr.imr_sourceaddr, inet_addr(src_ip));
     write4Byte(imr.imr_interface, inet_addr(local_ip));
 
-    ret = setsockopt(fd, IPPROTO_IP, IP_ADD_SOURCE_MEMBERSHIP, (char *) &imr, sizeof(struct ip_mreq_source));
+    ret = setsockopt(fd, IPPROTO_IP, IP_ADD_SOURCE_MEMBERSHIP, (char *)&imr, sizeof(struct ip_mreq_source));
     if (ret == -1) {
         TraceL << "setsockopt IP_ADD_SOURCE_MEMBERSHIP failed: " << get_uv_errmsg(true);
     }
@@ -1142,7 +1124,7 @@ int SockUtil::leaveMultiAddrFilter(int fd, const char *addr, const char *src_ip,
     write4Byte(imr.imr_sourceaddr, inet_addr(src_ip));
     write4Byte(imr.imr_interface, inet_addr(local_ip));
 
-    ret = setsockopt(fd, IPPROTO_IP, IP_DROP_SOURCE_MEMBERSHIP, (char *) &imr, sizeof(struct ip_mreq_source));
+    ret = setsockopt(fd, IPPROTO_IP, IP_DROP_SOURCE_MEMBERSHIP, (char *)&imr, sizeof(struct ip_mreq_source));
     if (ret == -1) {
         TraceL << "setsockopt IP_DROP_SOURCE_MEMBERSHIP failed: " << get_uv_errmsg(true);
     }
@@ -1163,8 +1145,8 @@ bool SockUtil::is_ipv6(const char *host) {
 
 socklen_t SockUtil::get_sock_len(const struct sockaddr *addr) {
     switch (addr->sa_family) {
-        case AF_INET : return sizeof(sockaddr_in);
-        case AF_INET6 : return sizeof(sockaddr_in6);
+        case AF_INET: return sizeof(sockaddr_in);
+        case AF_INET6: return sizeof(sockaddr_in6);
         default: assert(0); return 0;
     }
 }
@@ -1176,16 +1158,16 @@ struct sockaddr_storage SockUtil::make_sockaddr(const char *host, uint16_t port)
     struct in_addr addr;
     struct in6_addr addr6;
     if (1 == inet_pton(AF_INET, host, &addr)) {
-        // host是ipv4  [AUTO-TRANSLATED:ba5c03a7]
-        //Host is IPv4
+        // host是ipv4
+        // Host is IPv4
         reinterpret_cast<struct sockaddr_in &>(storage).sin_addr = addr;
         reinterpret_cast<struct sockaddr_in &>(storage).sin_family = AF_INET;
         reinterpret_cast<struct sockaddr_in &>(storage).sin_port = htons(port);
         return storage;
     }
     if (1 == inet_pton(AF_INET6, host, &addr6)) {
-        // host是ipv6  [AUTO-TRANSLATED:8048db0f]
-        //Host is IPv6
+        // host是ipv6
+        // Host is IPv6
         reinterpret_cast<struct sockaddr_in6 &>(storage).sin6_addr = addr6;
         reinterpret_cast<struct sockaddr_in6 &>(storage).sin6_family = AF_INET6;
         reinterpret_cast<struct sockaddr_in6 &>(storage).sin6_port = htons(port);
@@ -1194,4 +1176,4 @@ struct sockaddr_storage SockUtil::make_sockaddr(const char *host, uint16_t port)
     throw std::invalid_argument(string("Not ip address: ") + host);
 }
 
-}  // namespace toolkit
+} // namespace toolkit

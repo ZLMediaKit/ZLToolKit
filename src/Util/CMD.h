@@ -11,31 +11,31 @@
 #ifndef SRC_UTIL_CMD_H_
 #define SRC_UTIL_CMD_H_
 
+#include <functional>
+#include <iostream>
 #include <map>
+#include <memory>
 #include <mutex>
 #include <string>
-#include <memory>
 #include <vector>
-#include <iostream>
-#include <functional>
+
 #include "mini.h"
 
-namespace toolkit{
+namespace toolkit {
 
 class Option {
 public:
     using OptionHandler = std::function<bool(const std::shared_ptr<std::ostream> &stream, const std::string &arg)>;
 
     enum ArgType {
-        ArgNone = 0,//no_argument,
-        ArgRequired = 1,//required_argument,
-        ArgOptional = 2,//optional_argument
+        ArgNone = 0, // no_argument,
+        ArgRequired = 1, // required_argument,
+        ArgOptional = 2, // optional_argument
     };
 
     Option() = default;
 
-    Option(char short_opt, const char *long_opt, enum ArgType type, const char *default_value, bool must_exist,
-           const char *des, const OptionHandler &cb) {
+    Option(char short_opt, const char *long_opt, enum ArgType type, const char *default_value, bool must_exist, const char *des, const OptionHandler &cb) {
         _short_opt = short_opt;
         _long_opt = long_opt;
         _type = type;
@@ -51,9 +51,7 @@ public:
         _cb = cb;
     }
 
-    bool operator()(const std::shared_ptr<std::ostream> &stream, const std::string &arg) {
-        return _cb ? _cb(stream, arg) : true;
-    }
+    bool operator()(const std::shared_ptr<std::ostream> &stream, const std::string &arg) { return _cb ? _cb(stream, arg) : true; }
 
 private:
     friend class OptionParser;
@@ -73,62 +71,64 @@ public:
     OptionParser(const OptionCompleted &cb = nullptr, bool enable_empty_args = true) {
         _on_completed = cb;
         _enable_empty_args = enable_empty_args;
-        _helper = Option('h', "help", Option::ArgNone, nullptr, false, "打印此信息",
-                         [this](const std::shared_ptr<std::ostream> &stream,const std::string &arg)->bool {
-             static const char *argsType[] = {"无参", "有参", "选参"};
-             static const char *mustExist[] = {"选填", "必填"};
-             static std::string defaultPrefix = "默认:";
-             static std::string defaultNull = "null";
+        _helper = Option(
+            'h', "help", Option::ArgNone, nullptr, false, "打印此信息", [this](const std::shared_ptr<std::ostream> &stream, const std::string &arg) -> bool {
+                static const char *argsType[] = { "无参", "有参", "选参" };
+                static const char *mustExist[] = { "选填", "必填" };
+                static std::string defaultPrefix = "默认:";
+                static std::string defaultNull = "null";
 
-             std::stringstream printer;
-             size_t maxLen_longOpt = 0;
-             auto maxLen_default = defaultNull.size();
+                std::stringstream printer;
+                size_t maxLen_longOpt = 0;
+                auto maxLen_default = defaultNull.size();
 
-             for (auto &pr : _map_options) {
-                 auto &opt = pr.second;
-                 if (opt._long_opt.size() > maxLen_longOpt) {
-                     maxLen_longOpt = opt._long_opt.size();
-                 }
-                 if (opt._default_value) {
-                     if (opt._default_value->size() > maxLen_default) {
-                         maxLen_default = opt._default_value->size();
-                     }
-                 }
-             }
-             for (auto &pr : _map_options) {
-                 auto &opt = pr.second;
-                 //打印短参和长参名
-                 if (opt._short_opt) {
-                     printer << "  -" << opt._short_opt << "  --" << opt._long_opt;
-                 } else {
-                     printer << "   " << " " << "  --" << opt._long_opt;
-                 }
-                 for (size_t i = 0; i < maxLen_longOpt - opt._long_opt.size(); ++i) {
-                     printer << " ";
-                 }
-                 //打印是否有参
-                 printer << "  " << argsType[opt._type];
-                 //打印默认参数
-                 std::string defaultValue = defaultNull;
-                 if (opt._default_value) {
-                     defaultValue = *opt._default_value;
-                 }
-                 printer << "  " << defaultPrefix << defaultValue;
-                 for (size_t i = 0; i < maxLen_default - defaultValue.size(); ++i) {
-                     printer << " ";
-                 }
-                 //打印是否必填参数
-                 printer << "  " << mustExist[opt._must_exist];
-                 //打印描述
-                 printer << "  " << opt._des << std::endl;
-             }
-             throw std::invalid_argument(printer.str());
-         });
+                for (auto &pr : _map_options) {
+                    auto &opt = pr.second;
+                    if (opt._long_opt.size() > maxLen_longOpt) {
+                        maxLen_longOpt = opt._long_opt.size();
+                    }
+                    if (opt._default_value) {
+                        if (opt._default_value->size() > maxLen_default) {
+                            maxLen_default = opt._default_value->size();
+                        }
+                    }
+                }
+                for (auto &pr : _map_options) {
+                    auto &opt = pr.second;
+                    // 打印短参和长参名
+                    if (opt._short_opt) {
+                        printer << "  -" << opt._short_opt << "  --" << opt._long_opt;
+                    } else {
+                        printer << "   "
+                                << " "
+                                << "  --" << opt._long_opt;
+                    }
+                    for (size_t i = 0; i < maxLen_longOpt - opt._long_opt.size(); ++i) {
+                        printer << " ";
+                    }
+                    // 打印是否有参
+                    printer << "  " << argsType[opt._type];
+                    // 打印默认参数
+                    std::string defaultValue = defaultNull;
+                    if (opt._default_value) {
+                        defaultValue = *opt._default_value;
+                    }
+                    printer << "  " << defaultPrefix << defaultValue;
+                    for (size_t i = 0; i < maxLen_default - defaultValue.size(); ++i) {
+                        printer << " ";
+                    }
+                    // 打印是否必填参数
+                    printer << "  " << mustExist[opt._must_exist];
+                    // 打印描述
+                    printer << "  " << opt._des << std::endl;
+                }
+                throw std::invalid_argument(printer.str());
+            });
         (*this) << _helper;
     }
 
     OptionParser &operator<<(Option &&option) {
-        int index = 0xFF + (int) _map_options.size();
+        int index = 0xFF + (int)_map_options.size();
         if (option._short_opt) {
             _map_char_index.emplace(option._short_opt, index);
         }
@@ -137,7 +137,7 @@ public:
     }
 
     OptionParser &operator<<(const Option &option) {
-        int index = 0xFF + (int) _map_options.size();
+        int index = 0xFF + (int)_map_options.size();
         if (option._short_opt) {
             _map_char_index.emplace(option._short_opt, index);
         }
@@ -157,7 +157,7 @@ public:
         }
     }
 
-    void operator ()(mINI &all_args, int argc, char *argv[], const std::shared_ptr<std::ostream> &stream);
+    void operator()(mINI &all_args, int argc, char *argv[], const std::shared_ptr<std::ostream> &stream);
 
 private:
     bool _enable_empty_args;
@@ -171,9 +171,7 @@ class CMD : public mINI {
 public:
     virtual ~CMD() = default;
 
-    virtual const char *description() const {
-        return "description";
-    }
+    virtual const char *description() const { return "description"; }
 
     void operator()(int argc, char *argv[], const std::shared_ptr<std::ostream> &stream = nullptr) {
         this->clear();
@@ -181,9 +179,7 @@ public:
         (*_parser)(*this, argc, argv, stream ? stream : coutPtr);
     }
 
-    bool hasKey(const char *key) {
-        return this->find(key) != this->end();
-    }
+    bool hasKey(const char *key) { return this->find(key) != this->end(); }
 
     std::vector<variant> splitedVal(const char *key, const char *delim = ":") {
         std::vector<variant> ret;
@@ -281,7 +277,7 @@ public:
             return;
         }
         std::vector<char *> argv;
-        size_t argc = getArgs((char *) line.data(), argv);
+        size_t argc = getArgs((char *)line.data(), argv);
         if (argc == 0) {
             return;
         }
@@ -293,7 +289,7 @@ public:
             ss << "  未识别的命令\"" << cmd << "\",输入 \"help\" 获取帮助.";
             throw std::invalid_argument(ss.str());
         }
-        (*it->second)((int) argc, &argv[0], stream);
+        (*it->second)((int)argc, &argv[0], stream);
     }
 
 private:
@@ -320,54 +316,42 @@ private:
 
 private:
     std::recursive_mutex _mtx;
-    std::map<std::string, std::shared_ptr<CMD> > _cmd_map;
+    std::map<std::string, std::shared_ptr<CMD>> _cmd_map;
 };
 
-//帮助命令(help)，该命令默认已注册
+// 帮助命令(help)，该命令默认已注册
 class CMD_help : public CMD {
 public:
     CMD_help() {
-        _parser = std::make_shared<OptionParser>([](const std::shared_ptr<std::ostream> &stream, mINI &) {
-            CMDRegister::Instance().printHelp(stream);
-        });
+        _parser = std::make_shared<OptionParser>([](const std::shared_ptr<std::ostream> &stream, mINI &) { CMDRegister::Instance().printHelp(stream); });
     }
 
-    const char *description() const override {
-        return "打印帮助信息";
-    }
+    const char *description() const override { return "打印帮助信息"; }
 };
 
 class ExitException : public std::exception {};
 
-//退出程序命令(exit)，该命令默认已注册
+// 退出程序命令(exit)，该命令默认已注册
 class CMD_exit : public CMD {
 public:
     CMD_exit() {
-        _parser = std::make_shared<OptionParser>([](const std::shared_ptr<std::ostream> &, mINI &) {
-            throw ExitException();
-        });
+        _parser = std::make_shared<OptionParser>([](const std::shared_ptr<std::ostream> &, mINI &) { throw ExitException(); });
     }
 
-    const char *description() const override {
-        return "退出shell";
-    }
+    const char *description() const override { return "退出shell"; }
 };
 
-//退出程序命令(quit),该命令默认已注册
+// 退出程序命令(quit),该命令默认已注册
 #define CMD_quit CMD_exit
 
-//清空屏幕信息命令(clear)，该命令默认已注册
+// 清空屏幕信息命令(clear)，该命令默认已注册
 class CMD_clear : public CMD {
 public:
     CMD_clear() {
-        _parser = std::make_shared<OptionParser>([this](const std::shared_ptr<std::ostream> &stream, mINI &args) {
-            clear(stream);
-        });
+        _parser = std::make_shared<OptionParser>([this](const std::shared_ptr<std::ostream> &stream, mINI &args) { clear(stream); });
     }
 
-    const char *description() const {
-        return "清空屏幕输出";
-    }
+    const char *description() const { return "清空屏幕输出"; }
 
 private:
     void clear(const std::shared_ptr<std::ostream> &stream) {
@@ -377,8 +361,8 @@ private:
 };
 
 #define GET_CMD(name) (*(CMDRegister::Instance()[name]))
-#define CMD_DO(name,...) (*(CMDRegister::Instance()[name]))(__VA_ARGS__)
-#define REGIST_CMD(name) CMDRegister::Instance().registCMD(#name,std::make_shared<CMD_##name>());
+#define CMD_DO(name, ...) (*(CMDRegister::Instance()[name]))(__VA_ARGS__)
+#define REGIST_CMD(name) CMDRegister::Instance().registCMD(#name, std::make_shared<CMD_##name>());
 
-}//namespace toolkit
+} // namespace toolkit
 #endif /* SRC_UTIL_CMD_H_ */

@@ -9,59 +9,60 @@
  */
 
 #include <iostream>
+
+#include "Util/SSLBox.h"
 #include "Util/logger.h"
 #include "Util/util.h"
-#include "Util/SSLBox.h"
 using namespace std;
 using namespace toolkit;
 
-int main(int argc,char *argv[]) {
-    //初始化设置日志  [AUTO-TRANSLATED:f8d72b7b]
+int main(int argc, char *argv[]) {
+    // 初始化设置日志
     // Initialize log settings
-    Logger::Instance().add(std::make_shared<ConsoleChannel> ());
+    Logger::Instance().add(std::make_shared<ConsoleChannel>());
     Logger::Instance().setWriter(std::make_shared<AsyncLogWriter>());
 
-    //加载证书，证书包含公钥和私钥  [AUTO-TRANSLATED:fce78641]
+    // 加载证书，证书包含公钥和私钥
     // Load certificate, certificate contains public key and private key
     SSL_Initor::Instance().loadCertificate((exeDir() + "ssl.p12").data());
     SSL_Initor::Instance().trustCertificate((exeDir() + "ssl.p12").data());
     SSL_Initor::Instance().ignoreInvalidCertificate(false);
 
-    //定义客户端和服务端  [AUTO-TRANSLATED:d419f035]
+    // 定义客户端和服务端
     // Define client and server
     SSL_Box client(false), server(true);
 
-    //设置客户端解密输出回调  [AUTO-TRANSLATED:b98ceb19]
+    // 设置客户端解密输出回调
     // Set client decryption output callback
     client.setOnDecData([&](const Buffer::Ptr &buffer) {
-        //打印来自服务端数据解密后的明文  [AUTO-TRANSLATED:c672d9f5]
+        // 打印来自服务端数据解密后的明文
         // Print plaintext from server after decryption
         InfoL << "client recv:" << buffer->toString();
     });
 
-    //设置客户端加密输出回调  [AUTO-TRANSLATED:e69a01e4]
+    // 设置客户端加密输出回调
     // Set client encryption output callback
     client.setOnEncData([&](const Buffer::Ptr &buffer) {
-        //把客户端加密后的密文发送给服务端  [AUTO-TRANSLATED:eb54076a]
+        // 把客户端加密后的密文发送给服务端
         // Send encrypted ciphertext from client to server
         server.onRecv(buffer);
     });
 
-    //设置服务端解密输出回调  [AUTO-TRANSLATED:79eb87c8]
+    // 设置服务端解密输出回调
     // Set server decryption output callback
     server.setOnDecData([&](const Buffer::Ptr &buffer) {
-        //打印来自客户端数据解密后的明文  [AUTO-TRANSLATED:71ba8425]
+        // 打印来自客户端数据解密后的明文
         // Print plaintext from client after decryption
         InfoL << "server recv:" << buffer->toString();
-        //把数据回显给客户端  [AUTO-TRANSLATED:cb8fd00a]
+        // 把数据回显给客户端
         // Echo data back to client
         server.onSend(buffer);
     });
 
-    //设置服务端加密输出回调  [AUTO-TRANSLATED:b39c8f28]
+    // 设置服务端加密输出回调
     // Set server-side encryption output callback
     server.setOnEncData([&](const Buffer::Ptr &buffer) {
-        //把加密的回显信息回复给客户端;  [AUTO-TRANSLATED:cd3754ed]
+        // 把加密的回显信息回复给客户端;
         // Return the encrypted echo information to the client;
         client.onRecv(buffer);
     });
@@ -74,7 +75,7 @@ int main(int argc,char *argv[]) {
         if (input == "quit") {
             break;
         }
-        //把明文数据输入给客户端  [AUTO-TRANSLATED:0c10359d]
+        // 把明文数据输入给客户端
         // Input plaintext data to the client
         client.onSend(std::make_shared<BufferString>(std::move(input)));
     }

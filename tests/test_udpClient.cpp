@@ -10,41 +10,40 @@
 
 #include <csignal>
 #include <iostream>
-#include "Util/logger.h"
+
 #include "Network/UdpClient.h"
+#include "Util/logger.h"
 using namespace std;
 using namespace toolkit;
 
-class TestClient: public UdpClient {
+class TestClient : public UdpClient {
 public:
     using Ptr = std::shared_ptr<TestClient>;
-    TestClient():UdpClient() {
-        DebugL;
-    }
-    ~TestClient(){
-        DebugL;
-    }
+    TestClient() : UdpClient() { DebugL; }
+    ~TestClient() { DebugL; }
+
 protected:
-    virtual void onRecvFrom(const Buffer::Ptr &buf, struct sockaddr *addr, int addr_len) override{
+    virtual void onRecvFrom(const Buffer::Ptr &buf, struct sockaddr *addr, int addr_len) override {
         if (!addr) {
             DebugL << " recvfrom ip: " << SockUtil::inet_ntoa(addr) << ", port: " << SockUtil::inet_port(addr);
         }
         TraceL << hexdump(buf->data(), buf->size());
     }
 
-    virtual void onError(const SockException &ex) override{
-        //断开连接事件，一般是EOF  [AUTO-TRANSLATED:7359fecf]
+    virtual void onError(const SockException &ex) override {
+        // 断开连接事件，一般是EOF
         // Disconnected event, usually EOF
         WarnL << ex.what();
     }
 
-    virtual void onManager() override{
-        //定时发送数据到服务器  [AUTO-TRANSLATED:688c9148]
+    virtual void onManager() override {
+        // 定时发送数据到服务器
         // Periodically send data to the server
-        std::string msg  =(StrPrinter << _nTick++ << " "
-                           << 3.14 << " "
-                           << "string" << " "
-                           << "[BufferRaw]\0");
+        std::string msg
+            = (StrPrinter << _nTick++ << " " << 3.14 << " "
+                          << "string"
+                          << " "
+                          << "[BufferRaw]\0");
         (*this) << msg;
     }
 
@@ -52,20 +51,19 @@ private:
     int _nTick = 0;
 };
 
-
 int main() {
-    // 设置日志系统  [AUTO-TRANSLATED:45646031]
+    // 设置日志系统
     // Set up the logging system
     Logger::Instance().add(std::make_shared<ConsoleChannel>());
     Logger::Instance().setWriter(std::make_shared<AsyncLogWriter>());
 
-    TestClient::Ptr client(new TestClient());//必须使用智能指针
-    client->startConnect("127.0.0.1", 9000);//连接服务器
+    TestClient::Ptr client(new TestClient()); // 必须使用智能指针
+    client->startConnect("127.0.0.1", 9000); // 连接服务器
 
-    //退出程序事件处理  [AUTO-TRANSLATED:80065cb7]
+    // 退出程序事件处理
     // Exit program event handling
     static semaphore sem;
-    signal(SIGINT, [](int) { sem.post(); });// 设置退出信号
+    signal(SIGINT, [](int) { sem.post(); }); // 设置退出信号
     sem.wait();
     return 0;
 }

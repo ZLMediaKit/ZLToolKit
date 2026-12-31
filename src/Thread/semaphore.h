@@ -11,9 +11,9 @@
 #ifndef SEMAPHORE_H_
 #define SEMAPHORE_H_
 
-#include <mutex>
 #include <chrono>
 #include <condition_variable>
+#include <mutex>
 
 namespace toolkit {
 
@@ -67,7 +67,7 @@ public:
         // 获取当前时间
         if (clock_gettime(CLOCK_REALTIME, &ts) == -1) {
             perror("clock_gettime failed");
-            return -1;
+            return false;
         }
         // 添加超时时间到当前时间以得到绝对时间
         ts.tv_sec += timeout_ms / 1000;
@@ -76,22 +76,9 @@ public:
             ts.tv_sec += ts.tv_nsec / 1000000000;
             ts.tv_nsec = ts.tv_nsec % 1000000000;
         }
-        sem_timedwait(&_sem, &ts);
-
-        struct timespec ts;
-        if (clock_gettime(CLOCK_REALTIME, &ts) == -1) {
-            return false;
-        }
-
-        ts.tv_sec += timeout_ms / 1000;
-        ts.tv_nsec += (timeout_ms % 1000) * 1000000;
-        if (ts.tv_nsec >= 1000000000) {
-            ts.tv_sec += ts.tv_nsec / 1000000000;
-            ts.tv_nsec = ts.tv_nsec % 1000000000;
-        }
-
-        int result = sem_timedwait(&_sem, &ts);
-        return result == 0; // 成功返回true，超时/失败返回false
+        // 成功返回true，超时/失败返回false
+        // Returns true on success, false on timeout or failure
+        return sem_timedwait(&_sem, &ts) == 0;
 #else
 
         std::unique_lock<std::recursive_mutex> lock(_mutex);

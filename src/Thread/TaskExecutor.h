@@ -12,20 +12,19 @@
 #define ZLTOOLKIT_TASKEXECUTOR_H
 
 #include <atomic>
-#include <mutex>
-#include <memory>
 #include <functional>
+#include <memory>
+#include <mutex>
+
 #include "Util/List.h"
 #include "Util/util.h"
 
 namespace toolkit {
 
 /**
-* cpu负载计算器
+ * cpu负载计算器
  * CPU Load Calculator
- 
- * [AUTO-TRANSLATED:46dad663]
-*/
+ */
 class ThreadLoadCounter {
 public:
     /**
@@ -35,8 +34,6 @@ public:
      * Constructor
      * @param max_size Number of statistical samples
      * @param max_usec Statistical time window, i.e., the CPU load rate for the most recent {max_usec}
-     
-     * [AUTO-TRANSLATED:718cb173]
      */
     ThreadLoadCounter(uint64_t max_size, uint64_t max_usec);
     ~ThreadLoadCounter() = default;
@@ -44,16 +41,12 @@ public:
     /**
      * 线程进入休眠
      * Thread enters sleep
-     
-     * [AUTO-TRANSLATED:d831fad1]
      */
     void startSleep();
 
     /**
      * 休眠唤醒,结束休眠
      * Wake up from sleep, end sleep
-     
-     * [AUTO-TRANSLATED:361831f8]
      */
     void sleepWakeUp();
 
@@ -62,8 +55,6 @@ public:
      * @return 当前线程cpu使用率
      * Returns the current thread's CPU usage rate, ranging from 0 to 100
      * @return Current thread's CPU usage rate
-     
-     * [AUTO-TRANSLATED:c9953342]
      */
     int load();
 
@@ -95,10 +86,10 @@ public:
     virtual void cancel() = 0;
 };
 
-template<class R, class... ArgTypes>
+template <class R, class... ArgTypes>
 class TaskCancelableImp;
 
-template<class R, class... ArgTypes>
+template <class R, class... ArgTypes>
 class TaskCancelableImp<R(ArgTypes...)> : public TaskCancelable {
 public:
     using Ptr = std::shared_ptr<TaskCancelableImp>;
@@ -106,25 +97,19 @@ public:
 
     ~TaskCancelableImp() = default;
 
-    template<typename FUNC>
+    template <typename FUNC>
     TaskCancelableImp(FUNC &&task) {
         _strongTask = std::make_shared<func_type>(std::forward<FUNC>(task));
         _weakTask = _strongTask;
     }
 
-    void cancel() override {
-        _strongTask = nullptr;
-    }
+    void cancel() override { _strongTask = nullptr; }
 
-    operator bool() {
-        return _strongTask && *_strongTask;
-    }
+    operator bool() { return _strongTask && *_strongTask; }
 
-    void operator=(std::nullptr_t) {
-        _strongTask = nullptr;
-    }
+    void operator=(std::nullptr_t) { _strongTask = nullptr; }
 
-    R operator()(ArgTypes ...args) const {
+    R operator()(ArgTypes... args) const {
         auto strongTask = _weakTask.lock();
         if (strongTask && *strongTask) {
             return (*strongTask)(std::forward<ArgTypes>(args)...);
@@ -132,19 +117,16 @@ public:
         return defaultValue<R>();
     }
 
-    template<typename T>
-    static typename std::enable_if<std::is_void<T>::value, void>::type
-    defaultValue() {}
+    template <typename T>
+    static typename std::enable_if<std::is_void<T>::value, void>::type defaultValue() {}
 
-    template<typename T>
-    static typename std::enable_if<std::is_pointer<T>::value, T>::type
-    defaultValue() {
+    template <typename T>
+    static typename std::enable_if<std::is_pointer<T>::value, T>::type defaultValue() {
         return nullptr;
     }
 
-    template<typename T>
-    static typename std::enable_if<std::is_integral<T>::value, T>::type
-    defaultValue() {
+    template <typename T>
+    static typename std::enable_if<std::is_integral<T>::value, T>::type defaultValue() {
         return 0;
     }
 
@@ -170,22 +152,18 @@ public:
      * @param task Task
      * @param may_sync Whether to allow synchronous execution of the task
      * @return Whether the task was added successfully
-     
-     * [AUTO-TRANSLATED:271d48a2]
      */
     virtual Task::Ptr async(TaskIn task, bool may_sync = true) = 0;
 
     /**
-     * 最高优先级方式异步执行任务
+     * 异步执行任务，子类可覆写为最高优先级执行
      * @param task 任务
      * @param may_sync 是否允许同步执行该任务
      * @return 任务是否添加成功
-     * Asynchronously execute a task with the highest priority
+     * Asynchronously execute a task, subclasses may override it to run with the highest priority
      * @param task Task
      * @param may_sync Whether to allow synchronous execution of the task
      * @return Whether the task was added successfully
-     
-     * [AUTO-TRANSLATED:d52ce80b]
      */
     virtual Task::Ptr async_first(TaskIn task, bool may_sync = true);
 
@@ -196,8 +174,6 @@ public:
      * Synchronously execute a task
      * @param task
      * @return
-     
-     * [AUTO-TRANSLATED:24854b4a]
      */
     void sync(const TaskIn &task);
 
@@ -208,18 +184,14 @@ public:
      * Synchronously execute a task with the highest priority
      * @param task
      * @return
-     
-     * [AUTO-TRANSLATED:3d15452d]
      */
     void sync_first(const TaskIn &task);
 };
 
 /**
-* 任务执行器
+ * 任务执行器
  * Task Executor
- 
- * [AUTO-TRANSLATED:630c364f]
-*/
+ */
 class TaskExecutor : public ThreadLoadCounter, public TaskExecutorInterface {
 public:
     using Ptr = std::shared_ptr<TaskExecutor>;
@@ -283,7 +255,10 @@ public:
     /**
      * 获取所有线程任务执行延时，单位毫秒
      * 通过此函数也可以大概知道线程负载情况
-     * @return
+     * @param callback 回调，参数为各线程的任务执行延时
+     * Gets the task execution delay of all threads in milliseconds
+     * This function also gives a rough idea of the thread load
+     * @param callback Callback, its argument is the task execution delay of each thread
      */
     void getExecutorDelay(const std::function<void(const std::vector<int> &)> &callback);
 
@@ -310,5 +285,5 @@ protected:
     std::vector<TaskExecutor::Ptr> _threads;
 };
 
-}//toolkit
-#endif //ZLTOOLKIT_TASKEXECUTOR_H
+} // namespace toolkit
+#endif // ZLTOOLKIT_TASKEXECUTOR_H

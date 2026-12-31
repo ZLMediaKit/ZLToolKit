@@ -23,8 +23,7 @@
 
 namespace toolkit {
 
-class SHA1 final
-{
+class SHA1 final {
 public:
     SHA1();
 
@@ -44,4 +43,4 @@ private:
     uint64_t transforms;
 };
 
-}//namespace toolkit
+} // namespace toolkit

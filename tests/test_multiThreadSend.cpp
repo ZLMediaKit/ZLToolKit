@@ -29,6 +29,7 @@
 using namespace std;
 using namespace toolkit;
 
+// clang-format off
 #define CHECK(exp)                                                                                                     \
     do {                                                                                                               \
         if (!(exp)) {                                                                                                  \
@@ -36,6 +37,7 @@ using namespace toolkit;
             _Exit(1);                                                                                                  \
         }                                                                                                              \
     } while (0)
+// clang-format on
 
 static string s_case;
 

@@ -25,9 +25,7 @@ private:
 public:
     thread_group() {}
 
-    ~thread_group() {
-        _threads.clear();
-    }
+    ~thread_group() { _threads.clear(); }
 
     bool is_this_thread_in() {
         auto thread_id = std::this_thread::get_id();
@@ -45,7 +43,7 @@ public:
         return it != _threads.end();
     }
 
-    template<typename F>
+    template <typename F>
     std::thread *create_thread(F &&threadfunc) {
         auto thread_new = std::make_shared<std::thread>(std::forward<F>(threadfunc));
         _thread_id = thread_new->get_id();
@@ -66,15 +64,13 @@ public:
         }
         for (auto &it : _threads) {
             if (it.second->joinable()) {
-                it.second->join(); //等待线程主动退出
+                it.second->join(); // 等待线程主动退出
             }
         }
         _threads.clear();
     }
 
-    size_t size() {
-        return _threads.size();
-    }
+    size_t size() { return _threads.size(); }
 
 private:
     std::thread::id _thread_id;

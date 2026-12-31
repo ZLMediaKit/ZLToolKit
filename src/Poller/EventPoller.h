@@ -11,24 +11,25 @@
 #ifndef EventPoller_h
 #define EventPoller_h
 
-#include <mutex>
-#include <thread>
-#include <string>
 #include <functional>
 #include <memory>
+#include <mutex>
+#include <string>
+#include <thread>
 #include <unordered_map>
 #include <unordered_set>
-#include "PipeWrap.h"
-#include "Util/logger.h"
-#include "Util/List.h"
-#include "Thread/TaskExecutor.h"
-#include "Thread/ThreadPool.h"
+
 #include "Network/Buffer.h"
 #include "Network/BufferSock.h"
+#include "PipeWrap.h"
+#include "Thread/TaskExecutor.h"
+#include "Thread/ThreadPool.h"
+#include "Util/List.h"
+#include "Util/logger.h"
 
 #if defined(__linux__) || defined(__linux)
 #define HAS_EPOLL
-#endif //__linux__
+#endif // __linux__
 
 #if defined(__APPLE__) || defined(__FreeBSD__) || defined(__NetBSD__) || defined(__OpenBSD__)
 #define HAS_KQUEUE
@@ -71,7 +72,6 @@ public:
      * Gets the first EventPoller instance from the EventPollerPool singleton,
      * This interface is preserved for compatibility with old code.
      * @return singleton
-     * [AUTO-TRANSLATED:b536ebf6]
      */
     static EventPoller &Instance();
 
@@ -86,7 +86,6 @@ public:
      * @param event The event type, e.g. Event_Read | Event_Write
      * @param cb The event callback function
      * @return -1: failed, 0: success
-     * [AUTO-TRANSLATED:cfba4c75]
      */
     int addEvent(int fd, int event, PollEventCB cb);
 
@@ -99,7 +98,6 @@ public:
      * @param fd The file descriptor to stop listening to
      * @param cb The callback function for successful deletion
      * @return -1: failed, 0: success
-     * [AUTO-TRANSLATED:be6fdf51]
      */
     int delEvent(int fd, PollCompleteCB cb = nullptr);
 
@@ -112,7 +110,6 @@ public:
      * @param fd The file descriptor to modify
      * @param event The new event type, e.g. Event_Read | Event_Write
      * @return -1: failed, 0: success
-     * [AUTO-TRANSLATED:becf3d09]
      */
     int modifyEvent(int fd, int event, PollCompleteCB cb = nullptr);
 
@@ -125,13 +122,12 @@ public:
      * 异步执行任务
      * @param task 任务
      * @param may_sync 如果调用该函数的线程就是本对象的轮询线程，那么may_sync为true时就是同步执行任务
-     * @return 是否成功，一定会返回true
+     * @return 任务对象；若在本轮询线程同步执行完毕则返回nullptr
      * Executes a task asynchronously
      * @param task The task to execute
      * @param may_sync If the calling thread is the polling thread of this object,
      *                  then if may_sync is true, the task will be executed synchronously
-     * @return Whether the task was executed successfully (always returns true)
-     * [AUTO-TRANSLATED:071f7ed8]
+     * @return The task object, or nullptr if it was executed synchronously on this polling thread
      */
     Task::Ptr async(TaskIn task, bool may_sync = true) override;
 
@@ -139,14 +135,13 @@ public:
      * 同async方法，不过是把任务打入任务列队头，这样任务优先级最高
      * @param task 任务
      * @param may_sync 如果调用该函数的线程就是本对象的轮询线程，那么may_sync为true时就是同步执行任务
-     * @return 是否成功，一定会返回true
+     * @return 任务对象；若在本轮询线程同步执行完毕则返回nullptr
      * Similar to async, but adds the task to the head of the task queue,
      * giving it the highest priority
      * @param task The task to execute
      * @param may_sync If the calling thread is the polling thread of this object,
      *                  then if may_sync is true, the task will be executed synchronously
-     * @return Whether the task was executed successfully (always returns true)
-     * [AUTO-TRANSLATED:9ef5169b]
+     * @return The task object, or nullptr if it was executed synchronously on this polling thread
      */
     Task::Ptr async_first(TaskIn task, bool may_sync = true) override;
 
@@ -155,7 +150,6 @@ public:
      * @return 是否为本对象的轮询线程
      * Checks if the thread calling this interface is the polling thread of this object
      * @return Whether the calling thread is the polling thread
-     * [AUTO-TRANSLATED:db9a4916]
      */
     bool isCurrentThread();
 
@@ -170,35 +164,30 @@ public:
      *              otherwise returns the delay for the next execution.
      *              If an exception is thrown in the task, it defaults to not repeating the task.
      * @return A cancellable task label
-     * [AUTO-TRANSLATED:61f97e64]
      */
     DelayTask::Ptr doDelayTask(uint64_t delay_ms, std::function<uint64_t()> task);
 
     /**
      * 获取当前线程关联的Poller实例
      * Gets the Poller instance associated with the current thread
-     * [AUTO-TRANSLATED:debcf0e2]
      */
     static EventPoller::Ptr getCurrentPoller();
 
     /**
      * 获取当前线程下所有socket共享的读缓存
      * Gets the shared read buffer for all sockets in the current thread
-     * [AUTO-TRANSLATED:2796f458]
      */
     SocketRecvBuffer::Ptr getSharedBuffer(bool is_udp);
 
     /**
      * 获取poller线程id
      * Get the poller thread ID
-     * [AUTO-TRANSLATED:1c968752]
      */
     std::thread::id getThreadId() const;
 
     /**
      * 获取线程名
      * Get the thread name
-     * [AUTO-TRANSLATED:842652d9]
      */
     const std::string &getThreadName() const;
 
@@ -206,7 +195,6 @@ private:
     /**
      * 本对象只允许在EventPollerPool中构造
      * This object can only be constructed in EventPollerPool
-     * [AUTO-TRANSLATED:0c9a8a28]
      */
     EventPoller(std::string name);
 
@@ -217,14 +205,12 @@ private:
      * Perform event polling
      * @param blocked Whether to execute polling with the thread that calls this interface
      * @param ref_self Whether to record this object to thread local variable
-     * [AUTO-TRANSLATED:b0ac803c]
      */
     void runLoop(bool blocked, bool ref_self);
 
     /**
      * 内部管道事件，用于唤醒轮询线程用
      * Internal pipe event, used to wake up the polling thread
-     * [AUTO-TRANSLATED:022754b9]
      */
     void onPipeEvent(bool flush = false);
 
@@ -239,7 +225,6 @@ private:
      * @param may_sync
      * @param first
      * @return The cancellable task itself, or nullptr if it has been executed synchronously
-     * [AUTO-TRANSLATED:e7019c4a]
      */
     Task::Ptr async_l(TaskIn task, bool may_sync = true, bool first = false);
 
@@ -248,7 +233,6 @@ private:
      * 需要指出的是，一旦结束就不能再次恢复轮询线程
      * End event polling
      * Note that once ended, the polling thread cannot be resumed
-     * [AUTO-TRANSLATED:4f232154]
      */
     void shutdown();
 
@@ -262,21 +246,18 @@ private:
     /**
      * 刷新延时任务
      * Refresh delayed tasks
-     * [AUTO-TRANSLATED:88104b90]
      */
     int64_t flushDelayTask(uint64_t now);
 
     /**
      * 获取select或epoll休眠时间
      * Get the sleep time for select or epoll
-     * [AUTO-TRANSLATED:34e0384e]
      */
     int64_t getMinDelay();
 
     /**
      * 添加管道监听事件
      * Add pipe listening event
-     * [AUTO-TRANSLATED:06e5bc67]
      */
     void addEventPipe();
 
@@ -284,7 +265,6 @@ private:
     class ExitException : public std::exception {};
 
 private:
-    // 标记loop线程是否退出  [AUTO-TRANSLATED:98250f84]
     // 标记loop线程是否退出
     // Mark the loop thread as exited
     // 初值为true:循环尚未开始时即处于"已退出"状态
@@ -292,18 +272,15 @@ private:
     bool _exit_flag = true;
     // 统计监听了多少个fd
     size_t _fd_count = 0;
-    // 线程名  [AUTO-TRANSLATED:f1d62d9f]
     // 线程名
     // Thread name
     std::string _name;
-    // 当前线程下，所有socket共享的读缓存  [AUTO-TRANSLATED:6ce70017]
     // 当前线程下，所有socket共享的读缓存
     // Shared read buffer for all sockets under the current thread
     std::weak_ptr<SocketRecvBuffer> _shared_buffer[2];
     // 其他线程给本poller添加socket监听时也会获取共享的读缓存，所以需要上锁
     // Other threads also get the shared read buffer when they add a socket to this poller, so it needs a lock
     std::mutex _mtx_shared_buffer;
-    // 执行事件循环的线程  [AUTO-TRANSLATED:2465cc75]
     // 执行事件循环的线程
     // Thread that executes the event loop
     std::thread *_loop_thread = nullptr;
@@ -311,34 +288,28 @@ private:
     // The last reference went away on the polling thread, destroy once runLoop has returned;
     // only touched on the polling thread
     bool _pending_delete = false;
-    // 通知事件循环的线程已启动  [AUTO-TRANSLATED:61f478cf]
     // 通知事件循环的线程已启动
     // Notify the event loop thread that it has started
     semaphore _sem_run_started;
 
-    // 内部事件管道  [AUTO-TRANSLATED:dc1d3a93]
     // 内部事件管道
     // Internal event pipe
     PipeWrap _pipe;
-    // 从其他线程切换过来的任务  [AUTO-TRANSLATED:d16917d6]
     // 从其他线程切换过来的任务
     // Tasks switched from other threads
     std::mutex _mtx_task;
     List<Task::Ptr> _list_task;
 
-    // 保持日志可用  [AUTO-TRANSLATED:4a6c2438]
     // 保持日志可用
     // Keep the log available
     Logger::Ptr _logger;
 
 #if defined(HAS_EPOLL) || defined(HAS_KQUEUE)
-    // epoll和kqueue相关  [AUTO-TRANSLATED:84d2785e]
     // epoll和kqueue相关
     // epoll and kqueue related
     epoll_fd _event_fd = INVALID_EVENT_FD;
     std::unordered_map<int, std::shared_ptr<PollEventCB>> _event_map;
 #else
-    // select相关  [AUTO-TRANSLATED:bf3e2edd]
     // select相关
     // select related
     struct Poll_Record {
@@ -352,7 +323,7 @@ private:
 #endif // HAS_EPOLL
     std::unordered_set<int> _event_cache_expired;
 
-    // 定时器相关  [AUTO-TRANSLATED:fa2e84da]
+    // 定时器相关
     // Timer related
     std::multimap<uint64_t, DelayTask::Ptr> _delay_task_map;
 };
@@ -370,7 +341,6 @@ public:
      * @return
      * Get singleton
      * @return
-     * [AUTO-TRANSLATED:1cb32aa7]
      */
     static EventPollerPool &Instance();
 
@@ -381,14 +351,12 @@ public:
      * Set the number of EventPoller instances, effective before the EventPollerPool singleton is created
      * If this method is not called, the default is to create thread::hardware_concurrency() EventPoller instances
      * @param size  Number of EventPoller instances, 0 means thread::hardware_concurrency()
-     * [AUTO-TRANSLATED:bdc02181]
      */
     static void setPoolSize(size_t size = 0);
 
     /**
      * 内部创建线程是否设置cpu亲和性，默认设置cpu亲和性
      * Whether to set CPU affinity for internal thread creation, default is to set CPU affinity
-     * [AUTO-TRANSLATED:46941c9f]
      */
     static void enableCpuAffinity(bool enable);
 
@@ -397,7 +365,6 @@ public:
      * @return
      * Get the first instance
      * @return
-     * [AUTO-TRANSLATED:a76aad3b]
      */
     EventPoller::Ptr getFirstPoller();
 
@@ -410,7 +377,6 @@ public:
      * If prioritizing the current thread, it will return the current thread
      * The purpose of returning the current thread is to improve thread safety
      * @param prefer_current_thread Whether to prioritize getting the current thread
-     * [AUTO-TRANSLATED:f0830806]
      */
     EventPoller::Ptr getPoller(bool prefer_current_thread = true);
 
@@ -423,7 +389,6 @@ public:
      * When creating Socket objects in batches, if prioritizing the current thread,
      * it will cause the load to be unbalanced, so it can be temporarily closed and then reopened
      * @param flag Whether to prioritize returning the current thread
-     * [AUTO-TRANSLATED:c354e1d5]
      */
     void preferCurrentThread(bool flag = true);
 

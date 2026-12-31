@@ -1,4 +1,4 @@
-﻿//MD5.cpp
+﻿// MD5.cpp
 /* MD5
 converted to C++ class by Frank Thilo (thilo@unix-ag.org)
 for bzflag (http://www.bzflag.org)
@@ -28,15 +28,14 @@ without express or implied warranty of any kind.
 
 These notices must be retained in any copies of any part of this
 documentation and/or software.
-
 */
 
 #ifndef SRC_UTIL_MD5_H_
 #define SRC_UTIL_MD5_H_
 
-#include <string>
-#include <iostream>
 #include <cstdint>
+#include <iostream>
+#include <string>
 
 namespace toolkit {
 
@@ -50,24 +49,24 @@ namespace toolkit {
 //      MD5(std::string).hexdigest()
 //
 // assumes that char is 8 bit and int is 32 bit
-class MD5
-{
+class MD5 {
 public:
     typedef unsigned int size_type; // must be 32bit
 
     MD5();
-    MD5(const std::string& text);
+    MD5(const std::string &text);
     void update(const unsigned char *buf, size_type length);
     void update(const char *buf, size_type length);
-    MD5& finalize();
+    MD5 &finalize();
     std::string hexdigest() const;
     std::string rawdigest() const;
-    friend std::ostream& operator<<(std::ostream&, MD5 md5);
+    friend std::ostream &operator<<(std::ostream &, MD5 md5);
+
 private:
     void init();
     typedef uint8_t uint1; //  8bit
-    typedef uint32_t uint4;  // 32bit
-    enum {blocksize = 64}; // VC6 won't eat a const static int here
+    typedef uint32_t uint4; // 32bit
+    enum { blocksize = 64 }; // VC6 won't eat a const static int here
 
     void transform(const uint1 block[blocksize]);
     static void decode(uint4 output[], const uint1 input[], size_type len);
@@ -75,8 +74,8 @@ private:
 
     bool finalized;
     uint1 buffer[blocksize]; // bytes that didn't fit in last 64 byte chunk
-    uint4 count[2];   // 64bit counter for number of bits (lo, hi)
-    uint4 state[4];   // digest so far
+    uint4 count[2]; // 64bit counter for number of bits (lo, hi)
+    uint4 state[4]; // digest so far
     uint1 digest[16]; // the result
 
     // low level logic operations
@@ -90,7 +89,6 @@ private:
     static inline void HH(uint4 &a, uint4 b, uint4 c, uint4 d, uint4 x, uint4 s, uint4 ac);
     static inline void II(uint4 &a, uint4 b, uint4 c, uint4 d, uint4 x, uint4 s, uint4 ac);
 };
-
 
 } /* namespace toolkit */
 

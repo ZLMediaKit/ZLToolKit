@@ -15,37 +15,32 @@
 #include <unistd.h>
 #endif
 
-#include "Util/util.h"
-#include "Util/logger.h"
-#include "Util/TimeTicker.h"
-#include "Network/UdpServer.h"
 #include "Network/Session.h"
+#include "Network/UdpServer.h"
+#include "Util/TimeTicker.h"
+#include "Util/logger.h"
+#include "Util/util.h"
 
 using namespace std;
 using namespace toolkit;
 
-class EchoSession: public Session {
+class EchoSession : public Session {
 public:
-    EchoSession(const Socket::Ptr &sock) :
-            Session(sock) {
-        DebugL;
-    }
-    ~EchoSession() {
-        DebugL;
-    }
-    virtual void onRecv(const Buffer::Ptr &buf) override{
-        //处理客户端发送过来的数据  [AUTO-TRANSLATED:c095b82e]
+    EchoSession(const Socket::Ptr &sock) : Session(sock) { DebugL; }
+    ~EchoSession() { DebugL; }
+    virtual void onRecv(const Buffer::Ptr &buf) override {
+        // 处理客户端发送过来的数据
         // Handle data sent from the client
         // TraceL << hexdump(buf->data(), buf->size()) <<  " from port:" << get_local_port();
         send(buf);
     }
-    virtual void onError(const SockException &err) override{
-        //客户端断开连接或其他原因导致该对象脱离TCPServer管理  [AUTO-TRANSLATED:6b958a7b]
-        // Client disconnects or other reasons cause the object to be removed from TCPServer management
+    virtual void onError(const SockException &err) override {
+        // 客户端断开连接或其他原因导致该对象脱离UDPServer管理
+        // Client disconnects or other reasons cause the object to be removed from UDPServer management
         WarnL << err;
     }
     virtual void onManager() override {
-        //定时管理该对象，譬如会话超时检查  [AUTO-TRANSLATED:2caa54f6]
+        // 定时管理该对象，譬如会话超时检查
         // Periodically manage the object, such as session timeout check
         // DebugL;
     }
@@ -54,20 +49,19 @@ private:
     Ticker _ticker;
 };
 
-
 int main() {
-    //初始化日志模块  [AUTO-TRANSLATED:fd9321b2]
+    // 初始化日志模块
     // Initialize the log module
     Logger::Instance().add(std::make_shared<ConsoleChannel>());
     Logger::Instance().setWriter(std::make_shared<AsyncLogWriter>());
 
     UdpServer::Ptr server(new UdpServer());
-    server->start<EchoSession>(9000);//监听9000端口
+    server->start<EchoSession>(9000); // 监听9000端口
 
-    //退出程序事件处理  [AUTO-TRANSLATED:80065cb7]
+    // 退出程序事件处理
     // Exit program event handling
     static semaphore sem;
-    signal(SIGINT, [](int) { sem.post(); });// 设置退出信号
+    signal(SIGINT, [](int) { sem.post(); }); // 设置退出信号
     sem.wait();
     return 0;
 }

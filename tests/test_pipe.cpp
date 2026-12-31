@@ -10,17 +10,19 @@
 
 #include <csignal>
 #include <iostream>
-#include "Util/logger.h"
+
 #include "Poller/EventPoller.h"
 #include "Poller/Pipe.h"
 #include "Poller/PipeWrap.h"
+#include "Util/logger.h"
 #include "Util/util.h"
 #if defined(_WIN32)
 #include <windows.h>
+
 #include <atomic>
 #include <chrono>
-#include <cstdlib>
 #include <condition_variable>
+#include <cstdlib>
 #include <mutex>
 #include <thread>
 #include <vector>
@@ -85,11 +87,11 @@ struct WakeupTestState {
     bool gate_released = false;
     bool barrier_reached = false;
     bool producer_failed = false;
-    atomic<size_t> submitted{0};
-    atomic<size_t> executed{0};
-    atomic<size_t> posting_done{0};
-    atomic<size_t> producers_returned{0};
-    atomic<long long> max_async_us{0};
+    atomic<size_t> submitted { 0 };
+    atomic<size_t> executed { 0 };
+    atomic<size_t> posting_done { 0 };
+    atomic<size_t> producers_returned { 0 };
+    atomic<long long> max_async_us { 0 };
     // Only the poller thread updates this vector; the main thread reads it
     // after the barrier callback has published completion under mtx.
     vector<unsigned int> seen = vector<unsigned int>(kTaskCount, 0);
@@ -102,12 +104,14 @@ int testPollerWakeup() {
     auto state = make_shared<WakeupTestState>();
 
     // Stop the consumer temporarily so producers can fill the wakeup socket.
-    poller->async([state]() {
-        unique_lock<mutex> lock(state->mtx);
-        state->gate_entered = true;
-        state->cv.notify_all();
-        state->cv.wait_for(lock, chrono::seconds(5), [&]() { return state->gate_released; });
-    }, false);
+    poller->async(
+        [state]() {
+            unique_lock<mutex> lock(state->mtx);
+            state->gate_entered = true;
+            state->cv.notify_all();
+            state->cv.wait_for(lock, chrono::seconds(5), [&]() { return state->gate_released; });
+        },
+        false);
     {
         unique_lock<mutex> lock(state->mtx);
         if (!state->cv.wait_for(lock, chrono::seconds(10), [&]() { return state->gate_entered; })) {
@@ -125,23 +129,28 @@ int testPollerWakeup() {
                     for (size_t i = 0; i < kTasksPerProducer; ++i) {
                         const size_t id = producer * kTasksPerProducer + i;
                         const auto start = chrono::steady_clock::now();
-                        poller->async([state, id]() {
-                            ++state->seen[id];
-                            ++state->executed;
-                        }, false);
+                        poller->async(
+                            [state, id]() {
+                                ++state->seen[id];
+                                ++state->executed;
+                            },
+                            false);
                         const auto elapsed = chrono::duration_cast<chrono::microseconds>(chrono::steady_clock::now() - start).count();
                         auto maximum = state->max_async_us.load();
-                        while (maximum < elapsed && !state->max_async_us.compare_exchange_weak(maximum, elapsed)) {}
+                        while (maximum < elapsed && !state->max_async_us.compare_exchange_weak(maximum, elapsed)) {
+                        }
                         ++state->submitted;
                     }
                     // This barrier is enqueued only after every producer has
                     // finished posting, and therefore follows every test task.
                     if (++state->posting_done == kProducerCount) {
-                        poller->async([state]() {
-                            lock_guard<mutex> lock(state->mtx);
-                            state->barrier_reached = true;
-                            state->cv.notify_all();
-                        }, false);
+                        poller->async(
+                            [state]() {
+                                lock_guard<mutex> lock(state->mtx);
+                                state->barrier_reached = true;
+                                state->cv.notify_all();
+                            },
+                            false);
                     }
                 } catch (...) {
                     lock_guard<mutex> lock(state->mtx);
@@ -172,12 +181,11 @@ int testPollerWakeup() {
     {
         unique_lock<mutex> lock(state->mtx);
         const bool finished = state->cv.wait_for(lock, chrono::seconds(60), [&]() {
-            return state->producer_failed ||
-                (state->barrier_reached && state->producers_returned.load() == kProducerCount);
+            return state->producer_failed || (state->barrier_reached && state->producers_returned.load() == kProducerCount);
         });
         if (!finished || state->producer_failed) {
-            ErrorL << "Poller wakeup test failed or timed out: submitted=" << state->submitted.load()
-                   << ", executed=" << state->executed.load() << ", producers returned=" << state->producers_returned.load();
+            ErrorL << "Poller wakeup test failed or timed out: submitted=" << state->submitted.load() << ", executed=" << state->executed.load()
+                   << ", producers returned=" << state->producers_returned.load();
             // A producer could be stuck in async(); joining it or destroying
             // the poller would otherwise hang the test indefinitely.
             std::_Exit(1);
@@ -193,8 +201,7 @@ int testPollerWakeup() {
         duplicated += count > 1;
     }
     InfoL << "Poller wakeup: submitted=" << state->submitted.load() << ", executed=" << state->executed.load()
-          << ", submitted while paused=" << submitted_while_paused
-          << ", max async latency=" << state->max_async_us.load() << " us"
+          << ", submitted while paused=" << submitted_while_paused << ", max async latency=" << state->max_async_us.load() << " us"
           << ", missing=" << missing << ", duplicated=" << duplicated;
     return state->submitted.load() == kTaskCount && state->executed.load() == kTaskCount && !missing && !duplicated ? 0 : 1;
 }
@@ -203,7 +210,7 @@ int testPollerWakeup() {
 #endif
 
 int main() {
-    //设置日志  [AUTO-TRANSLATED:50372045]
+    // 设置日志
     // Set up logging
     Logger::Instance().add(std::make_shared<ConsoleChannel>());
 #if defined(_WIN32)
@@ -212,29 +219,29 @@ int main() {
     }
     return testPollerWakeup();
 #else
-    //获取父进程的PID  [AUTO-TRANSLATED:0a35f39a]
+    // 获取父进程的PID
     // Get the parent process's PID
     auto parentPid = getpid();
     InfoL << "parent pid:" << parentPid << endl;
 
-    //定义一个管道，lambada类型的参数是管道收到数据的回调  [AUTO-TRANSLATED:d5eeb28a]
+    // 定义一个管道，lambada类型的参数是管道收到数据的回调
     // Define a pipe, with a lambda type parameter as the callback for when data is received
-    Pipe pipe([](int size,const char *buf) {
-        //该管道有数据可读了  [AUTO-TRANSLATED:e542256f]
+    Pipe pipe([](int size, const char *buf) {
+        // 该管道有数据可读了
         // The pipe has data available for reading
         InfoL << getpid() << " recv:" << buf;
     });
 
-    //创建子进程  [AUTO-TRANSLATED:8d5746fc]
+    // 创建子进程
     // Create a child process
     auto pid = fork();
 
     if (pid == 0) {
-        //子进程  [AUTO-TRANSLATED:3f793797]
+        // 子进程
         // Child process
         int i = 10;
         while (i--) {
-            //在子进程每隔一秒把数据写入管道，共计发送10次  [AUTO-TRANSLATED:5a340f4b]
+            // 在子进程每隔一秒把数据写入管道，共计发送10次
             // In the child process, write data to the pipe every second, for a total of 10 times
             sleep(1);
             string msg = StrPrinter << "message " << i << " form subprocess:" << getpid();
@@ -243,10 +250,10 @@ int main() {
         }
         DebugL << "子进程退出" << endl;
     } else {
-        //父进程设置退出信号处理函数  [AUTO-TRANSLATED:b2a0b432]
+        // 父进程设置退出信号处理函数
         // Parent process sets up exit signal handling function
         static semaphore sem;
-        signal(SIGINT, [](int) { sem.post(); });// 设置退出信号
+        signal(SIGINT, [](int) { sem.post(); }); // 设置退出信号
         sem.wait();
 
         InfoL << "父进程退出" << endl;

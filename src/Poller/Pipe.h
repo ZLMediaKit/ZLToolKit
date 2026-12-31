@@ -12,8 +12,9 @@
 #define Pipe_h
 
 #include <functional>
-#include "PipeWrap.h"
+
 #include "EventPoller.h"
+#include "PipeWrap.h"
 
 namespace toolkit {
 
@@ -31,5 +32,5 @@ private:
     EventPoller::Ptr _poller;
 };
 
-}  // namespace toolkit
+} // namespace toolkit
 #endif /* Pipe_h */

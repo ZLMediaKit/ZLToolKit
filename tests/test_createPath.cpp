@@ -8,13 +8,14 @@
  * may be found in the AUTHORS file in the root of the source tree.
  */
 
-//多个线程同时创建同一个目录时，每个线程都应该成功
-//When several threads create the same directory at the same time, each of them should succeed
+// 多个线程同时创建同一个目录时，每个线程都应该成功
+// When several threads create the same directory at the same time, each of them should succeed
 #include <atomic>
 #include <iostream>
 #include <string>
 #include <thread>
 #include <vector>
+
 #include "Util/File.h"
 #include "Util/util.h"
 
@@ -31,8 +32,8 @@ int main() {
     for (int i = 0; i < kThreads; ++i) {
         threads.emplace_back([&]() {
             for (int round = 0; round < kRounds; ++round) {
-                //每一轮等待全部线程到齐后再同时创建
-                //In each round, wait for all the threads and then create the directory at the same time
+                // 每一轮等待全部线程到齐后再同时创建
+                // In each round, wait for all the threads and then create the directory at the same time
                 ++arrived;
                 while (arrived < (round + 1) * kThreads) {
                     this_thread::yield();
@@ -56,8 +57,8 @@ int main() {
         cerr << "the directory is not created" << endl;
         ret = -1;
     }
-    //上级是文件时无法创建，仍应返回失败
-    //It can not be created if its parent is a file, which should still be reported as a failure
+    // 上级是文件时无法创建，仍应返回失败
+    // It can not be created if its parent is a file, which should still be reported as a failure
     File::saveFile("test", root + "file");
     for (auto path : { "file/", "file/a", "file/a/" }) {
         if (File::create_path(root + path, 0777)) {
