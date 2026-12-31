@@ -647,7 +647,12 @@ private:
     int64_t _last_day = -1;
     time_t _last_check_time = 0;
     std::string _dir;
-    std::set<std::string> _log_file_map;
+    // 日志切片文件的路径表，按(天序, 切片序号)排序：切片序号超过两位后(如2026-12-31_100.log)，
+    // 文件名的字典序不再与时间序一致，直接用文件路径排序会导致按序清理时删错文件
+    // Paths of the log slices, ordered by (day number, slice index): once the slice index exceeds two
+    // digits (e.g. 2026-12-31_100.log) the lexicographic order of the file names no longer matches
+    // the time order, so ordering by path directly would delete the wrong files
+    std::map<std::pair<uint64_t, size_t>, std::string> _log_file_map;
 };
 
 #if defined(__MACH__) || ((defined(__linux) || defined(__linux__)) && !defined(ANDROID))

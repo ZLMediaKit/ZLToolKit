@@ -667,11 +667,14 @@ static const auto s_second_per_day = 24 * 60 * 60;
 static const char *kLastLogLinkName = "last.log";
 
 // 根据GMT UNIX时间戳生产日志文件名
+// 切片序号至少两位，超过99个切片时按实际位数(三位及以上)输出
 // Generate the log file name from the GMT UNIX timestamp
-static string getLogFilePath(const string &dir, time_t second, int32_t index) {
+// The slice index is at least two digits wide; once there are more than 99 slices per day it is
+// printed with the digits it needs (three or more)
+static string getLogFilePath(const string &dir, time_t second, size_t index) {
     auto tm = getLocalTime(second);
     char buf[64];
-    snprintf(buf, sizeof(buf), "%d-%02d-%02d_%02d.log", 1900 + tm.tm_year, 1 + tm.tm_mon, tm.tm_mday, index);
+    snprintf(buf, sizeof(buf), "%d-%02d-%02d_%02zu.log", 1900 + tm.tm_year, 1 + tm.tm_mon, tm.tm_mday, index);
     return dir + buf;
 }
 
@@ -717,6 +720,17 @@ static uint64_t getDay(time_t second) {
     return (second + getGMTOff()) / s_second_per_day;
 }
 
+// 获取日志切片文件的(天序, 切片序号)，用于按时间顺序管理切片文件
+// Get the (day number, slice index) of a log file, used to keep the slices in time order
+static std::pair<uint64_t, size_t> getLogFileSlice(const string &full_path) {
+    size_t index = 0;
+    // 切片序号位数不固定(不足100个切片时为两位)，解析失败时按0处理
+    // The slice index does not have a fixed width (two digits while there are fewer than 100
+    // slices), a file name that cannot be parsed is treated as slice zero
+    sscanf(getFileName(full_path.data()), "%*d-%*d-%*d_%zu.log", &index);
+    return { getDay(getLogFileTime(full_path)), index };
+}
+
 FileChannel::FileChannel(const string &name, const string &dir, LogLevel level) : FileChannelBase(name, "", level), _dir(dir) {
     if (_dir.empty()) {
         _dir = "./log/";
@@ -730,7 +744,7 @@ FileChannel::FileChannel(const string &name, const string &dir, LogLevel level) 
     // clang-format off
     File::scanDir(_dir, [this](const string &path, bool isDir) -> bool {
         if (!isDir && end_with(path, ".log") && strcmp(getFileName(path.data()), kLastLogLinkName) != 0) {
-            _log_file_map.emplace(path);
+            _log_file_map.emplace(getLogFileSlice(path), path);
         }
         return true;
     }, false);
@@ -738,22 +752,14 @@ FileChannel::FileChannel(const string &name, const string &dir, LogLevel level) 
 
     // 获取今天日志文件的最大index号
     // Get the maximum index of today's log files
-    auto log_name_prefix = getTimeStr("%Y-%m-%d_");
-    for (auto it = _log_file_map.begin(); it != _log_file_map.end(); ++it) {
-        auto name = getFileName(it->data());
+    auto today = getDay(time(nullptr));
+    for (auto &pr : _log_file_map) {
         // 筛选出今天所有的日志文件
         // Filter out all log files of today
-        if (start_with(name, log_name_prefix)) {
-            int tm_mday; // day of the month - [1, 31]
-            int tm_mon; // months since January - [0, 11]
-            int tm_year; // years since 1900
-            uint32_t index;
+        if (pr.first.first == today) {
             // 今天第几个文件
             // The index of the log file of today
-            int count = sscanf(name, "%d-%02d-%02d_%d.log", &tm_year, &tm_mon, &tm_mday, &index);
-            if (count == 4) {
-                _index = index >= _index ? index : _index;
-            }
+            _index = pr.first.second > _index ? pr.first.second : _index;
         }
     }
 }
@@ -807,7 +813,7 @@ void FileChannel::clean() {
     // 遍历所有日志文件，删除超过若干天前的过期日志文件
     // Traverse all log files and delete the expired ones
     for (auto it = _log_file_map.begin(); it != _log_file_map.end();) {
-        auto day = getDay(getLogFileTime(it->data()));
+        auto day = it->first.first;
         if (today < day + _log_max_day) {
             // 这个日志文件距今尚未超过一定天数,后面的文件更新，所以停止遍历
             // This file is not older than the limit and the following files are newer, so stop
@@ -815,7 +821,7 @@ void FileChannel::clean() {
         }
         // 这个文件距今超过了一定天数，则删除文件
         // This file is older than the limit, delete it
-        File::delete_file(*it);
+        File::delete_file(it->second);
         // 删除这条记录
         // Erase this record
         it = _log_file_map.erase(it);
@@ -825,14 +831,14 @@ void FileChannel::clean() {
     // Clean up by count, limiting the maximum number of log slices
     while (_log_file_map.size() > _log_max_count) {
         auto it = _log_file_map.begin();
-        if (*it == path()) {
+        if (it->second == path()) {
             // 当前文件，停止删除
             // It is the current file, stop deleting
             break;
         }
         // 删除文件
         // Delete the file
-        File::delete_file(*it);
+        File::delete_file(it->second);
         // 删除这条记录
         // Erase this record
         _log_file_map.erase(it);
@@ -851,10 +857,11 @@ void FileChannel::checkSize(time_t second) {
 }
 
 void FileChannel::changeFile(time_t second) {
-    auto log_file = getLogFilePath(_dir, second, _index++);
+    auto index = _index++;
+    auto log_file = getLogFilePath(_dir, second, index);
     // 记录所有的日志文件，以便后续删除老的日志
     // Record all log files so that old logs can be deleted later
-    _log_file_map.emplace(log_file);
+    _log_file_map.emplace(std::make_pair(getDay(second), index), log_file);
     // 打开新的日志文件
     // Open the new log file
     _can_write = setPath(log_file);
