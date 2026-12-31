@@ -57,6 +57,7 @@ set(GATING_TESTS
     test_creator
     test_executorGetter
     test_ini
+    test_lineArgs
     test_localTime
     test_logger
     test_multiThreadSend
