@@ -743,11 +743,15 @@ extern Logger *g_defaultLogger;
 #define TOOLKIT_LOG_KV_9(a, ...) #a, a, TOOLKIT_LOG_KV_8(__VA_ARGS__)
 #define TOOLKIT_LOG_KV_10(a, ...) #a, a, TOOLKIT_LOG_KV_9(__VA_ARGS__)
 #define TOOLKIT_LOG_KV_N(_1, _2, _3, _4, _5, _6, _7, _8, _9, _10, NAME, ...) NAME
-// 按参数个数选择展开规则，拆成两段写避免超长行
-#define TOOLKIT_LOG_KV_S1 TOOLKIT_LOG_KV_10, TOOLKIT_LOG_KV_9, TOOLKIT_LOG_KV_8, TOOLKIT_LOG_KV_7, TOOLKIT_LOG_KV_6
-#define TOOLKIT_LOG_KV_S2 TOOLKIT_LOG_KV_5, TOOLKIT_LOG_KV_4, TOOLKIT_LOG_KV_3, TOOLKIT_LOG_KV_2, TOOLKIT_LOG_KV_1
-#define TOOLKIT_LOG_KV_I(...) TOOLKIT_LOG_KV_N(__VA_ARGS__)
-#define TOOLKIT_LOG_KV(...) TOOLKIT_LOG_KV_I(__VA_ARGS__, TOOLKIT_LOG_KV_S1, TOOLKIT_LOG_KV_S2)(__VA_ARGS__)
+// 按参数个数选择展开规则：候选宏必须直接写进实参列表，对象宏展开后的逗号不会被重新分割；
+// 末尾的占位参数保证TOOLKIT_LOG_KV_N可变参数部分非空，否则MSVC会报C4003并选错候选宏
+// Select the expander by the argument count: the candidates must be written in the argument list
+// directly, commas produced by an object-like macro are not re-split into separate arguments;
+// the trailing placeholder keeps the variadic part of TOOLKIT_LOG_KV_N non-empty, otherwise MSVC
+// reports C4003 and picks the wrong candidate
+#define TOOLKIT_LOG_KV(...)                                                                                                                                    \
+    TOOLKIT_LOG_KV_N(__VA_ARGS__, TOOLKIT_LOG_KV_10, TOOLKIT_LOG_KV_9, TOOLKIT_LOG_KV_8, TOOLKIT_LOG_KV_7, TOOLKIT_LOG_KV_6,                                   \
+                     TOOLKIT_LOG_KV_5, TOOLKIT_LOG_KV_4, TOOLKIT_LOG_KV_3, TOOLKIT_LOG_KV_2, TOOLKIT_LOG_KV_1, 0)(__VA_ARGS__)
 
 // 用法: InfoL << LOG_KV(status);                    // 输出: (status=200)
 // 用法: InfoL << LOG_KV(status, url);               // 输出: (status=200) (url=...)
