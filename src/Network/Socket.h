@@ -785,7 +785,7 @@ private:
     bool _err_emit = false;
     // 是否启用网速统计  [AUTO-TRANSLATED:c0c0e8ee]
     //Whether to enable network speed statistics
-    bool _enable_speed = false;
+    std::atomic<bool> _enable_speed { false };
     // udp发送目标地址  [AUTO-TRANSLATED:cce2315a]
     //UDP send target address
     std::shared_ptr<struct sockaddr_storage> _udp_send_dst;
@@ -848,8 +848,8 @@ private:
     // 二级发送缓存锁  [AUTO-TRANSLATED:306e3472]
     //Second-level send cache lock
     MutexWrapper<std::recursive_mutex> _mtx_send_buf_sending;
-    // 发送buffer结果回调  [AUTO-TRANSLATED:1cac46fd]
-    //Send buffer result callback
+    // 发送buffer结果回调，由_mtx_send_buf_waiting保护
+    //Send buffer result callback, protected by _mtx_send_buf_waiting
     BufferList::SendResult _send_result;
     // 对象个数统计  [AUTO-TRANSLATED:f4a012d0]
     //Object count statistics

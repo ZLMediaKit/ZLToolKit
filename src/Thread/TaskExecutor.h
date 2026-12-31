@@ -11,6 +11,7 @@
 #ifndef ZLTOOLKIT_TASKEXECUTOR_H
 #define ZLTOOLKIT_TASKEXECUTOR_H
 
+#include <atomic>
 #include <mutex>
 #include <memory>
 #include <functional>
@@ -300,7 +301,12 @@ protected:
     size_t addPoller(const std::string &name, size_t size, int priority, bool register_thread, bool enable_cpu_affinity = true);
 
 protected:
-    size_t _thread_pos = 0;
+    // 可能在多个线程中同时获取，因此为原子变量
+    // They are atomic because the executors may be got in several threads at the same time
+    std::atomic<size_t> _thread_pos { 0 };
+    // 异步获取时单独计数，否则与getExecutor()交替调用时，每次会跳过一个线程
+    // Counted separately for getting asynchronously, otherwise a thread is skipped each time when it is called alternately with getExecutor()
+    std::atomic<size_t> _async_thread_pos { 0 };
     std::vector<TaskExecutor::Ptr> _threads;
 };
 
