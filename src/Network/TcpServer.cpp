@@ -106,9 +106,8 @@ Socket::Ptr TcpServer::onBeforeAcceptConnection(const EventPoller::Ptr &poller) 
     }
     //此处改成自定义获取poller对象，防止负载不均衡  [AUTO-TRANSLATED:16c66457]
     //Modify this to a custom way of getting the poller object to prevent load imbalance
-    // 选择poller与预约fd名额在同一临界区完成: 多个线程同时accept时, 后来者能看到先到者的预约, 避免同一批连接集中到一个poller
-    // Poller selection and fd reservation happen in one critical section: when several threads accept concurrently,
-    // later ones see earlier reservations so a burst does not pile onto one poller
+    // 先预约尚未注册的fd，减少并发accept时的分配偏差。
+    // Account for pending fds to reduce imbalance during concurrent accepts.
     std::shared_ptr<void> reservation;
     auto target = EventPollerPool::Instance().getPollerAndReserveFd(reservation);
     auto sock = createSocket(target);

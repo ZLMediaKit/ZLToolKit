@@ -255,11 +255,8 @@ SessionHelper::Ptr UdpServer::getOrCreateSession(const UdpServer::PeerIdType &id
 SessionHelper::Ptr UdpServer::createSession(const PeerIdType &id, Buffer::Ptr &buf, struct sockaddr *addr, int addr_len) {
     // 此处改成自定义获取poller对象，防止负载不均衡  [AUTO-TRANSLATED:194e8460]
     //Change to custom acquisition of poller objects to prevent load imbalance
-    // 选择poller与预约fd名额在同一临界区完成(多个UdpServer线程可能同时新建会话); socket的bind/attach在其poller线程异步执行,
-    // 预约由socket持有至注册完成, 以便期间的负载均衡计数准确
-    // Poller selection and fd reservation happen in one critical section (several UdpServer threads may create sessions
-    // concurrently); bind/attach runs asynchronously on the socket's poller, so the socket holds the reservation until
-    // registration is done to keep the load-balance count accurate meanwhile
+    // socket持有预约直到异步bind/attach完成，减少并发创建会话时的分配偏差。
+    // Hold the reservation through asynchronous bind/attach to reduce imbalance during concurrent session creation.
     std::shared_ptr<void> reservation;
     auto poller = _multi_poller ? EventPollerPool::Instance().getPollerAndReserveFd(reservation) : _poller;
     auto socket = createSocket(poller, buf, addr, addr_len);

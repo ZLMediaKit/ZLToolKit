@@ -9,7 +9,7 @@
  */
 
 #include <memory>
-#include <atomic>
+#include <stdexcept>
 #include "TaskExecutor.h"
 #include "Poller/EventPoller.h"
 #include "Util/onceToken.h"
@@ -127,33 +127,31 @@ TaskExecutor::TaskExecutor(uint64_t max_size, uint64_t max_usec) : ThreadLoadCou
 //////////////////////////////////////////////////////////////////
 
 TaskExecutor::Ptr TaskExecutorGetterImp::getExecutor() {
-    auto thread_pos = _thread_pos;
-    if (thread_pos >= _threads.size()) {
-        thread_pos = 0;
+    const auto size = _threads.size();
+    if (!size) {
+        throw std::logic_error("getExecutor: empty executor pool");
     }
 
-    TaskExecutor::Ptr executor_min_load = _threads[thread_pos];
-    auto min_load = executor_min_load->load();
-
-    for (size_t i = 0; i < _threads.size(); ++i) {
-        ++thread_pos;
-        if (thread_pos >= _threads.size()) {
-            thread_pos = 0;
-        }
-
-        auto th = _threads[thread_pos];
-        auto load = th->load();
-
+    const auto ticket = _thread_pos.fetch_add(1, std::memory_order_relaxed);
+    const auto start = ticket % size;
+    size_t best = start;
+    auto min_load = _threads[best]->load();
+    for (size_t i = 1; i < size && min_load != 0; ++i) {
+        const auto index = (start + i) % size;
+        const auto load = _threads[index]->load();
         if (load < min_load) {
             min_load = load;
-            executor_min_load = th;
-        }
-        if (min_load == 0) {
-            break;
+            best = index;
         }
     }
-    _thread_pos = thread_pos;
-    return executor_min_load;
+
+    // 部分线程并列最低时，从选中者的下一位继续，但不覆盖并发调用已推进的游标。
+    if (best != start) {
+        auto expected = ticket + 1;
+        const auto skipped = (best + size - start) % size;
+        _thread_pos.compare_exchange_strong(expected, ticket + 1 + skipped, std::memory_order_relaxed);
+    }
+    return _threads[best];
 }
 
 vector<int> TaskExecutorGetterImp::getExecutorLoad() {
@@ -201,20 +199,16 @@ private:
 };
 
 void TaskExecutorGetterImp::getExecutor(const onGetExecutor &cb) {
-    auto callback = std::make_shared<onGetExecutorCB>(cb);
-    auto thread_pos = _thread_pos;
-    if (thread_pos >= _threads.size()) {
-        thread_pos = 0;
+    const auto size = _threads.size();
+    if (!size) {
+        return;
     }
-    for (size_t i = 0; i < _threads.size(); ++i) {
-        ++thread_pos;
-        if (thread_pos >= _threads.size()) {
-            thread_pos = 0;
-        }
-        auto &th = _threads[thread_pos];
+    auto callback = std::make_shared<onGetExecutorCB>(cb);
+    const auto start = _async_thread_pos.fetch_add(1, std::memory_order_relaxed) % size;
+    for (size_t i = 0; i < size; ++i) {
+        auto &th = _threads[(start + i) % size];
         th->async([th, callback]() mutable { (*callback)(th); }, false);
     }
-    _thread_pos = thread_pos;
 }
 
 void TaskExecutorGetterImp::for_each(const function<void(const TaskExecutor::Ptr &)> &cb) {

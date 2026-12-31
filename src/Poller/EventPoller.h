@@ -314,10 +314,9 @@ private:
 
     /**
      * 仅当当前预约数仍等于expected_pending时预约(CAS), 否则返回空
-     * 供EventPollerPool无锁地把"选择poller"与"预约"组合成一次原子提交: 若选择期间别的派发者已在本poller上预约, 则提交失败由调用方重选
+     * 仅预约计数的比较和递增是原子的，不包含poller选择。
      * Reserve only if the pending count still equals expected_pending (CAS), else return null.
-     * Lets EventPollerPool combine "select poller" and "reserve" into one atomic commit without a lock:
-     * if another dispatcher reserved on this poller meanwhile the commit fails and the caller reselects
+     * Only the pending count comparison and increment are atomic, not poller selection.
      */
     std::shared_ptr<void> tryReserveFd(size_t expected_pending);
     std::shared_ptr<void> makeFdReservation();
@@ -439,14 +438,13 @@ public:
     EventPoller::Ptr getFirstPoller();
 
     /**
-     * 获取轻负载的实例：先按监听的fd数(含已预约未attach的fd)筛选，fd数与最小值相差在阈值内的候选再按cpu负载比较，
-     * 两项都相同时轮询。阈值见 setFdBalanceThreshold
+     * 先按fd总数(含预约)筛选，在最低cpu负载的容差范围内选fd总数最少者，相同则轮询。
+     * 参见 setFdBalanceThreshold 和 setCpuLoadTolerance。
      * 如果优先返回当前线程，那么会返回当前线程
      * 返回当前线程的目的是为了提高线程安全性
      * @param prefer_current_thread 是否优先获取当前线程
-     * Get a lightly loaded instance: filter by fd count (including reserved-but-not-yet-attached fds), then among
-     * candidates within the threshold of the minimum compare cpu load; full ties are broken round-robin.
-     * See setFdBalanceThreshold for the threshold
+     * Filter by total fds (including reservations), then choose the fewest fds within tolerance of the lowest
+     * eligible CPU load. Rotate on ties. See setFdBalanceThreshold and setCpuLoadTolerance.
      * If prioritizing the current thread, it will return the current thread
      * The purpose of returning the current thread is to improve thread safety
      * @param prefer_current_thread Whether to prioritize getting the current thread
@@ -455,16 +453,14 @@ public:
     EventPoller::Ptr getPoller(bool prefer_current_thread = true);
 
     /**
-     * 选择轻负载poller并在其上预约一个fd名额, 两步作为一次原子提交(无锁, CAS)
-     * 若选择期间其它派发者已在所选poller上预约, 则提交失败并重选, 因此并发派发时后来者总能看到先到者的预约,
-     * 避免同一批连接集中到同一个poller
+     * 根据采样值选择poller，再用CAS预约一个fd名额。选择和预约不是原子操作。
+     * 预约数不匹配时重选，连续8次失败后直接在最后选中的poller上预约。
      * 仅供fd派发路径使用(TcpServer accept、UdpServer新建会话等)，预约应交由承载该fd的Socket持有(见Socket::reserveFd)
      * 选择规则与 getPoller(false) 相同
      * @param reservation [out] 预约句柄，析构时自动释放预约
-     * Select a lightly loaded poller and reserve an fd slot on it as one atomic commit (lock-free, CAS).
-     * If another dispatcher reserved on the chosen poller meanwhile the commit fails and selection is redone,
-     * so concurrent dispatchers always see each other's reservations and a burst does not pile onto a single
-     * poller. For fd-dispatch paths only (TcpServer accept, UdpServer session creation, ...); hand the
+     * Select using sampled counts, then reserve by CAS. Selection and reservation are not atomic together.
+     * Reselect on a pending count mismatch. After eight failed attempts, reserve unconditionally on the last pick.
+     * For fd-dispatch paths only (TcpServer accept, UdpServer session creation, ...); hand the
      * reservation to the Socket carrying the fd (see Socket::reserveFd).
      * Same selection rule as getPoller(false).
      * @param reservation [out] reservation handle, released when destroyed
@@ -498,13 +494,21 @@ public:
      */
     void setFdBalanceThreshold(size_t absolute, size_t percent);
 
+    /**
+     * 设置相对候选中最低cpu负载的容差，运行期可调整。0表示严格按cpu负载优先。
+     * Set the tolerance above the lowest eligible CPU load at runtime. Zero restores strict CPU priority.
+     * @param percentage_points 百分点，范围[0, 100]，默认3。Percentage points [0, 100], default 3.
+     * @throws std::invalid_argument if outside the range.
+     */
+    void setCpuLoadTolerance(int percentage_points);
+
 private:
     EventPollerPool();
 
     /**
-     * 两级选择轻负载poller：fd数(含预约)最少者优先，fd数相近时比较cpu负载，起始位置轮转
+     * 选择规则见 getPoller(false)。
      * @param observed_pending [out] 选中poller在选择时刻的预约数, 用于tryReserveFd的CAS提交
-     * Two-stage selection: fewest fds (incl. reservations) first, cpu load among close ones, rotating start
+     * See getPoller(false) for the selection policy.
      * @param observed_pending [out] pending count of the chosen poller as observed during selection, for the tryReserveFd CAS
      */
     EventPoller::Ptr selectPoller(size_t *observed_pending = nullptr);
@@ -514,6 +518,7 @@ private:
     std::atomic<size_t> _poller_pos { 0 };
     std::atomic<size_t> _fd_balance_threshold { 8 };
     std::atomic<size_t> _fd_balance_threshold_percent { 10 };
+    std::atomic<int> _cpu_load_tolerance { 3 };
 };
 
 } // namespace toolkit

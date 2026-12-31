@@ -11,6 +11,7 @@
 #ifndef ZLTOOLKIT_TASKEXECUTOR_H
 #define ZLTOOLKIT_TASKEXECUTOR_H
 
+#include <atomic>
 #include <mutex>
 #include <memory>
 #include <functional>
@@ -262,13 +263,13 @@ public:
     ~TaskExecutorGetterImp() = default;
 
     /**
-     * 根据线程负载情况，获取最空闲的任务执行器
+     * 获取负载最低的任务执行器，负载相同时轮转选择
      * @return 任务执行器
      */
     TaskExecutor::Ptr getExecutor() override;
 
     /**
-     * 异步获取延时最低的任务执行器
+     * 轮转首次投递的执行器，由最先执行任务的线程触发一次回调
      * @param cb 回调
      */
     void getExecutor(const std::function<void(const TaskExecutor::Ptr &)> &cb) override;
@@ -300,7 +301,8 @@ protected:
     size_t addPoller(const std::string &name, size_t size, int priority, bool register_thread, bool enable_cpu_affinity = true);
 
 protected:
-    size_t _thread_pos = 0;
+    std::atomic<size_t> _thread_pos { 0 };
+    std::atomic<size_t> _async_thread_pos { 0 };
     std::vector<TaskExecutor::Ptr> _threads;
 };
 
