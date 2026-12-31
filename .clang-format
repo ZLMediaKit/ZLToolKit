@@ -1,10 +1,14 @@
-﻿# This is for clang-format >= 9.0.
+# This is for clang-format >= 9.0.
 #
 # clang-format --version
 # clang-format version 9.0.1 (Red Hat 9.0.1-2.module+el8.2.0+5494+7b8075cf)
 #
 # 详细说明见: https://clang.llvm.org/docs/ClangFormatStyleOptions.html
 # 部分参数会随版本变化.
+#
+# 注意: 当函数调用的"中间参数"是多行lambda时, clang-format 会强制每个参数独占一行,
+# 无法保持 `}, false);` 这种紧凑写法(只有多行lambda位于最后一个参数时才能紧凑),
+# 这类位置用 // clang-format off / // clang-format on 包裹.
 ---
 Language: Cpp
 # 基于 WebKit 的风格, https://www.webkit.org/coding/coding-style.html
@@ -22,6 +26,8 @@ AlignAfterOpenBracket: AlwaysBreak
 AlignEscapedNewlines: Right
 # 不允许短代码块单行, 即不允许单行代码: if (x) return;
 AllowShortBlocksOnASingleLine: false
+# 允许单行 case
+AllowShortCaseLabelsOnASingleLine: true
 # 只允许 Inline 函数单行
 AllowShortFunctionsOnASingleLine: Inline
 # 模板声明换行
@@ -46,22 +52,36 @@ BraceWrapping:
   SplitEmptyFunction: false
   SplitEmptyRecord: false
   SplitEmptyNamespace: false
-# 构造函数初始化时在 `,` 前换行, 和 `:` 对齐显得整齐
-BreakConstructorInitializers: BeforeComma
-# 继承过长需要换行时也在 `,` 前
-BreakInheritanceList: BeforeComma
+# 构造函数初始化列表不强制换行, 放得下就保持单行; 超长时在 `:` 前换行,
+# 后续成员以 `,` 开头对齐
+BreakConstructorInitializers: BeforeColon
+# 继承列表不强制换行, 只有超过列宽时才在 `:` 后换行,
+# 即 class Logger : public A, public B { 这种放得下的保持单行
+BreakInheritanceList: AfterColon
 # 列宽 160
 ColumnLimit: 160
 # c++11 括号内起始/结束无空格, false 会加上
 Cpp11BracedListStyle: false
 # 命名空间后的注释会修正为: // namespace_name
 FixNamespaceComments: true
-
-#switch case的缩进
+# 头文件分层: C系统头文件在最上层, C++标准库在中层, 项目/第三方头文件在最下层,
+# 层与层之间空一行
+# 注意: clang-format 只支持字典序排序, 同层内无法按文件名长度排序
+IncludeBlocks: Regroup
+IncludeCategories:
+  # C系统头文件: <header.h>, 例如 <sys/stat.h>
+  - Regex: '^<.*\.h>'
+    Priority: 1
+  # C++标准库头文件: <header>, 例如 <chrono>
+  - Regex: '^<.*>'
+    Priority: 2
+  # 项目/第三方头文件: "header.h", 例如 "Util/logger.h"
+  - Regex: '^".*"'
+    Priority: 3
+# switch case 的缩进
 IndentCaseLabels: true
-#允许单行case
-AllowShortCaseLabelsOnASingleLine: true
-
+# 缩进宽度 4
+IndentWidth: 4
 # clang-format >= 13 required, lambda 函数内部缩进级别和外部一致, 默认会增加一级缩进
 # LambdaBodyIndentation: OuterScope
 # 命名空间不缩进
@@ -69,6 +89,8 @@ NamespaceIndentation: None
 # PPIndentWidth: 2
 # */& 靠近变量, 向右靠
 PointerAlignment: Right
+# 同层内按字典序排序
+SortIncludes: CaseSensitive
 # c++11 使用 {} 构造时和变量加个空格
 SpaceBeforeCpp11BracedList: true
 # 继承时 `:` 前加空格
