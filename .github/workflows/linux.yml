@@ -7,6 +7,32 @@ env:
   BUILD_TYPE: Release
 
 jobs:
+  gcc48:
+    name: CentOS 7 / GCC 4.8.5
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Get CMake for CentOS 7
+        run: |
+          python3 -m pip install --only-binary=:all: --no-deps --target "$RUNNER_TEMP/cmake48" cmake==3.29.5
+      - name: Build and test in Docker
+        run: |
+          docker run --rm -i -e BUILD_TYPE \
+            -v "$GITHUB_WORKSPACE:/src:ro" \
+            -v "$RUNNER_TEMP/cmake48/cmake/data:/opt/cmake:ro" \
+            quay.io/centos/centos:7 bash -euo pipefail <<'EOF'
+          sed -i -e 's/^mirrorlist=/#mirrorlist=/' \
+            -e 's|^#baseurl=http://mirror.centos.org/centos/\$releasever/|baseurl=https://vault.centos.org/7.9.2009/|' \
+            /etc/yum.repos.d/CentOS-Base.repo
+          yum -y --disablerepo='*' --enablerepo=base,updates install gcc-c++ make openssl-devel
+          g++ --version
+          test "$(g++ -dumpversion)" = 4.8.5
+          export PATH=/opt/cmake/bin:$PATH
+          cmake -S /src -B /tmp/build -DCMAKE_BUILD_TYPE="$BUILD_TYPE"
+          cmake --build /tmp/build -j 2
+          ctest --test-dir /tmp/build --output-on-failure --no-tests=error
+          EOF
+
   build:
     # The CMake configure and build commands are platform agnostic and should work equally
     # well on Windows or Mac.  You can convert this to a matrix build if you need

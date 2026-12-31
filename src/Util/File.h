@@ -67,6 +67,9 @@ public:
     //创建路径  [AUTO-TRANSLATED:419b36b7]
     //Create path
     static bool create_path(const std::string &file, unsigned int mod);
+    // 日志通道在持锁期间创建目录时禁用递归日志
+    // The log channel disables recursive logging when creating its directory under lock
+    static bool create_path(const std::string &file, unsigned int mod, bool log_error);
 
     //新建文件，目录文件夹自动生成  [AUTO-TRANSLATED:e605efe8]
     //Create a new file, and the directory folder will be generated automatically
