@@ -8,12 +8,14 @@
  * may be found in the AUTHORS file in the root of the source tree.
  */
 
-// 回归用例：线程都空闲时，异步获取任务执行器应轮流选中所有线程，而不是总集中到同一个；繁忙的线程应避开。
+// 回归用例：线程都空闲时，异步获取任务执行器应轮流选中所有线程，而不是总集中到同一个；繁忙的线程应避开；多个线程同时获取时也应如此。
 // Regression test: when all threads are idle, getting the executors asynchronously should select all of them in turn instead of
-// always the same one, and a busy thread should be avoided.
+// always the same one, and a busy thread should be avoided. It should also be so when they are got in several threads at the same time.
 
+#include <atomic>
 #include <iostream>
 #include <memory>
+#include <thread>
 #include <vector>
 
 #include "Thread/TaskExecutor.h"
@@ -33,7 +35,7 @@ public:
     }
 
     bool busy = false;
-    int selected = 0;
+    atomic<int> selected { 0 };
 };
 
 class FakeExecutorGetter : public TaskExecutorGetterImp {
@@ -63,10 +65,42 @@ static bool check(size_t size, int busy_index, bool alternate) {
         }
     }
     for (size_t i = 0; i < size; ++i) {
-        auto selected = getter.at(i).selected;
+        int selected = getter.at(i).selected;
         if ((int)i == busy_index ? selected != 0 : selected < kRounds) {
             cerr << "test_executorGetter failed: thread " << i << " of " << size << " is selected " << selected << " times, busy thread: " << busy_index
                  << ", alternate: " << alternate << endl;
+            return false;
+        }
+    }
+    return true;
+}
+
+// 多个线程同时获取时，每次的起始线程都不同，所以每个线程被选中的次数应相等
+// When they are got in several threads at the same time, each one begins with a different thread, so all threads should be selected
+// the same number of times
+static bool checkConcurrent() {
+    static constexpr int kThreads = 4, kExecutors = 5, kRounds = 20000;
+    FakeExecutorGetter getter(kExecutors);
+    atomic<int> ready { 0 };
+    vector<thread> threads;
+    for (int i = 0; i < kThreads; ++i) {
+        threads.emplace_back([&]() {
+            ++ready;
+            while (ready < kThreads) {
+                this_thread::yield();
+            }
+            for (int j = 0; j < kExecutors * kRounds; ++j) {
+                getter.getExecutor([](const TaskExecutor::Ptr &executor) { ++static_cast<FakeExecutor &>(*executor).selected; });
+            }
+        });
+    }
+    for (auto &th : threads) {
+        th.join();
+    }
+    for (int i = 0; i < kExecutors; ++i) {
+        int selected = getter.at(i).selected;
+        if (selected != kThreads * kRounds) {
+            cerr << "test_executorGetter failed: thread " << i << " is selected " << selected << " times concurrently" << endl;
             return false;
         }
     }
@@ -82,6 +116,9 @@ int main() {
                 return 1;
             }
         }
+    }
+    if (!checkConcurrent()) {
+        return 1;
     }
     cout << "test_executorGetter passed" << endl;
     return 0;
