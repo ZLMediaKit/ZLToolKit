@@ -147,6 +147,7 @@ private:
     void writeChannels_l(const LogContextPtr &ctx);
 
 private:
+    std::recursive_mutex _mtx_sync;
     LogContextPtr _last_log;
     std::string _logger_name;
     std::shared_ptr<LogWriter> _writer;

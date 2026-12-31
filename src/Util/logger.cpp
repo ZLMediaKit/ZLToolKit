@@ -117,6 +117,9 @@ void Logger::write(const LogContextPtr &ctx) {
     if (_writer) {
         _writer->write(ctx, *this);
     } else {
+        // 没有写日志器时，各线程直接写日志，需要加锁；日志通道里可能再写日志，所以用递归锁
+        // Without a writer the threads write logs directly, so a lock is needed. It is recursive because a channel may write logs itself
+        lock_guard<recursive_mutex> lock(_mtx_sync);
         writeChannels(ctx);
     }
 }
