@@ -72,8 +72,11 @@ set(GATING_TESTS
 
 #test_pipe的非Windows分支等待SIGINT，不能无人值守运行。
 #The non-Windows branch of test_pipe waits for SIGINT and cannot run unattended.
+#test_strptime在非Windows平台测到的是系统自带的strptime，各家对%Z的处理不同，故只在Windows收录。
+#Off Windows test_strptime exercises the strptime of the system, and those differ in how %Z is
+#handled, so it is only registered on Windows.
 if(WIN32)
-    list(APPEND GATING_TESTS test_pipe)
+    list(APPEND GATING_TESTS test_pipe test_strptime)
 endif()
 
 foreach(TEST_SRC ${TEST_SRC_LIST})

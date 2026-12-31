@@ -1,366 +1,100 @@
-﻿#ifdef _WIN32
-#include "strptime_win.h"
-#include <ctime>
-#include <cstring>
-#include <cstdlib>
-#include <cstdio>
-#include <cctype>
-
-#define TM_YEAR_BASE 1900
-
-/*
- * We do not implement alternate representations. However, we always
- * check whether a given modifier is allowed for a certain conversion.
+﻿/*
+ * Copyright (c) 2016 The ZLToolKit project authors. All Rights Reserved.
+ *
+ * This file is part of ZLToolKit(https://github.com/ZLMediaKit/ZLToolKit).
+ *
+ * Use of this source code is governed by MIT license that can be found in the
+ * LICENSE file in the root of the source tree. All contributing project authors
+ * may be found in the AUTHORS file in the root of the source tree.
  */
-#define ALT_E     0x01
-#define ALT_O     0x02
-#define LEGAL_ALT(x)    { if (alt_format & ~(x)) return (0); }
 
-static int conv_num(const char **, int *, int, int);
+#include "strptime_win.h"
 
-static const char *day[7] = {
-        "Sunday", "Monday", "Tuesday", "Wednesday", "Thursday",
-        "Friday", "Saturday"
-};
-static const char *abday[7] = {
-        "Sun","Mon","Tue","Wed","Thu","Fri","Sat"
-};
-static const char *mon[12] = {
-        "January", "February", "March", "April", "May", "June", "July",
-        "August", "September", "October", "November", "December"
-};
-static const char *abmon[12] = {
-        "Jan", "Feb", "Mar", "Apr", "May", "Jun",
-        "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"
-};
-static const char *am_pm[2] = {
-        "AM", "PM"
-};
+#if defined(_WIN32)
+#include <cstddef>
 
+//没有使用std::get_time：MSVC的实现不支持%Z，普通字符不区分大小写，也不便取得解析结束的位置
+//std::get_time is not used: the one of MSVC does not support %Z, compares ordinary characters
+//case-insensitively and offers no convenient way to get the position where parsing ended
 
-//window上自己实现strptime函数，linux已经提供strptime  [AUTO-TRANSLATED:0e3b2366]
-//Implement strptime function on Windows, Linux already provides strptime
-//strptime函数windows平台上实现  [AUTO-TRANSLATED:eb327448]
-//Implement strptime function on Windows platform
-char *
-strptime(const char *buf, const char *fmt, struct tm *tm)
-{
-    char c;
-    const char *bp;
-    size_t len = 0;
-    int alt_format, i, split_year = 0;
+static const char *const s_weekdays[] = { "sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday" };
+static const char *const s_months[] = { "january", "february", "march", "april", "may", "june", "july",
+                                        "august", "september", "october", "november", "december" };
 
-    bp = buf;
+//不使用isspace等函数，它们受语言环境影响，且不接受负的char
+//isspace and the like are avoided, they depend on the locale and do not accept a negative char
+static bool isSpace(char ch) {
+    return ch == ' ' || (ch >= '\t' && ch <= '\r');
+}
 
-    while ((c = *fmt) != '\0') {
-        /* Clear `alternate' modifier prior to new conversion. */
-        alt_format = 0;
+//读取最多width位的十进制数，再读任何一位都会超过max时提前停止(例如日期45只取4)；失败返回-1
+//Read a decimal number of at most width digits, stopping early if whatever digit follows would exceed
+//max (only the 4 of the day 45 is taken for instance); returns -1 on failure
+static int parseNumber(const char *&str, int width, int min, int max) {
+    int value = 0;
+    int digits = 0;
+    while (digits < width && *str >= '0' && *str <= '9' && value * 10 <= max) {
+        value = value * 10 + (*str++ - '0');
+        ++digits;
+    }
+    return digits > 0 && value >= min && value <= max ? value : -1;
+}
 
-        /* Eat up white-space. */
-        if (isspace(c)) {
-            while (isspace(*bp))
-                bp++;
+//匹配英文全名或前三个字母的缩写，返回其序号；失败返回-1
+//Match a full English name or its three letter abbreviation and return its index, -1 on failure
+static int parseName(const char *&str, const char *const *names, int count) {
+    for (int i = 0; i < count; ++i) {
+        size_t len = 0;
+        //名称全为小写字母，与0x20相或即可忽略大小写
+        //The names are all lower case letters, so or-ing 0x20 is enough to ignore the case
+        while (names[i][len] && (str[len] | 0x20) == names[i][len]) {
+            ++len;
+        }
+        if (len >= 3) {
+            str += names[i][len] ? 3 : len;
+            return i;
+        }
+    }
+    return -1;
+}
 
-            fmt++;
+char *strptime(const char *buf, const char *fmt, struct tm *tm) {
+    for (; *fmt; ++fmt) {
+        if (isSpace(*fmt)) {
+            while (isSpace(*buf)) {
+                ++buf;
+            }
             continue;
         }
-
-        if ((c = *fmt++) != '%')
-            goto literal;
-
-
-        again:    switch (c = *fmt++) {
-        case '%': /* "%%" is converted to "%". */
-        literal:
-            if (c != *bp++)
-                return (0);
-            break;
-
-            /*
-             * "Alternative" modifiers. Just set the appropriate flag
-             * and start over again.
-             */
-        case 'E': /* "%E?" alternative conversion modifier. */
-        LEGAL_ALT(0);
-            alt_format |= ALT_E;
-            goto again;
-
-        case 'O': /* "%O?" alternative conversion modifier. */
-        LEGAL_ALT(0);
-            alt_format |= ALT_O;
-            goto again;
-
-            /*
-             * "Complex" conversion rules, implemented through recursion.
-             */
-        case 'c': /* Date and time, using the locale's format. */
-        LEGAL_ALT(ALT_E);
-            if (!(bp = strptime(bp, "%x %X", tm)))
-                return (0);
-            break;
-
-        case 'D': /* The date as "%m/%d/%y". */
-        LEGAL_ALT(0);
-            if (!(bp = strptime(bp, "%m/%d/%y", tm)))
-                return (0);
-            break;
-
-        case 'R': /* The time as "%H:%M". */
-        LEGAL_ALT(0);
-            if (!(bp = strptime(bp, "%H:%M", tm)))
-                return (0);
-            break;
-
-        case 'r': /* The time in 12-hour clock representation. */
-        LEGAL_ALT(0);
-            if (!(bp = strptime(bp, "%I:%M:%S %p", tm)))
-                return (0);
-            break;
-
-        case 'T': /* The time as "%H:%M:%S". */
-        LEGAL_ALT(0);
-            if (!(bp = strptime(bp, "%H:%M:%S", tm)))
-                return (0);
-            break;
-
-        case 'X': /* The time, using the locale's format. */
-        LEGAL_ALT(ALT_E);
-            if (!(bp = strptime(bp, "%H:%M:%S", tm)))
-                return (0);
-            break;
-
-        case 'x': /* The date, using the locale's format. */
-        LEGAL_ALT(ALT_E);
-            if (!(bp = strptime(bp, "%m/%d/%y", tm)))
-                return (0);
-            break;
-
-            /*
-             * "Elementary" conversion rules.
-             */
-        case 'A': /* The day of week, using the locale's form. */
-        case 'a':
-        LEGAL_ALT(0);
-            for (i = 0; i < 7; i++) {
-                /* Full name. */
-                len = strlen(day[i]);
-                if (strncmp(day[i], bp, len) == 0)
-                    break;
-
-                /* Abbreviated name. */
-                len = strlen(abday[i]);
-                if (strncmp(abday[i], bp, len) == 0)
-                    break;
+        if (*fmt != '%') {
+            if (*buf != *fmt) {
+                return nullptr;
             }
-
-            /* Nothing matched. */
-            if (i == 7)
-                return (0);
-
-            tm->tm_wday = i;
-            bp += len;
-            break;
-
-        case 'B': /* The month, using the locale's form. */
-        case 'b':
-        case 'h':
-        LEGAL_ALT(0);
-            for (i = 0; i < 12; i++) {
-                /* Full name. */
-                len = strlen(mon[i]);
-                if (strncmp(mon[i], bp, len) == 0)
-                    break;
-
-                /* Abbreviated name. */
-                len = strlen(abmon[i]);
-                if (strncmp(abmon[i], bp, len) == 0)
-                    break;
-            }
-
-            /* Nothing matched. */
-            if (i == 12)
-                return (0);
-
-            tm->tm_mon = i;
-            bp += len;
-            break;
-
-        case 'C': /* The century number. */
-        LEGAL_ALT(ALT_E);
-            if (!(conv_num(&bp, &i, 0, 99)))
-                return (0);
-
-            if (split_year) {
-                tm->tm_year = (tm->tm_year % 100) + (i * 100);
-            } else {
-                tm->tm_year = i * 100;
-                split_year = 1;
-            }
-            break;
-
-        case 'd': /* The day of month. */
-        case 'e':
-        LEGAL_ALT(ALT_O);
-            if (!(conv_num(&bp, &tm->tm_mday, 1, 31)))
-                return (0);
-            break;
-
-        case 'k': /* The hour (24-hour clock representation). */
-        LEGAL_ALT(0);
-            /* FALLTHROUGH */
-        case 'H':
-        LEGAL_ALT(ALT_O);
-            if (!(conv_num(&bp, &tm->tm_hour, 0, 23)))
-                return (0);
-            break;
-
-        case 'l': /* The hour (12-hour clock representation). */
-        LEGAL_ALT(0);
-            /* FALLTHROUGH */
-        case 'I':
-        LEGAL_ALT(ALT_O);
-            if (!(conv_num(&bp, &tm->tm_hour, 1, 12)))
-                return (0);
-            if (tm->tm_hour == 12)
-                tm->tm_hour = 0;
-            break;
-
-        case 'j': /* The day of year. */
-        LEGAL_ALT(0);
-            if (!(conv_num(&bp, &i, 1, 366)))
-                return (0);
-            tm->tm_yday = i - 1;
-            break;
-
-        case 'M': /* The minute. */
-        LEGAL_ALT(ALT_O);
-            if (!(conv_num(&bp, &tm->tm_min, 0, 59)))
-                return (0);
-            break;
-
-        case 'm': /* The month. */
-        LEGAL_ALT(ALT_O);
-            if (!(conv_num(&bp, &i, 1, 12)))
-                return (0);
-            tm->tm_mon = i - 1;
-            break;
-
-        case 'p': /* The locale's equivalent of AM/PM. */
-        LEGAL_ALT(0);
-            /* AM? */
-            if (strcmp(am_pm[0], bp) == 0) {
-                if (tm->tm_hour > 11)
-                    return (0);
-
-                bp += strlen(am_pm[0]);
+            ++buf;
+            continue;
+        }
+        int value = 0;
+        switch (*++fmt) {
+            case 'Y': value = parseNumber(buf, 4, 0, 9999); tm->tm_year = value - 1900; break;
+            case 'm': value = parseNumber(buf, 2, 1, 12); tm->tm_mon = value - 1; break;
+            case 'd': value = parseNumber(buf, 2, 1, 31); tm->tm_mday = value; break;
+            case 'H': value = parseNumber(buf, 2, 0, 23); tm->tm_hour = value; break;
+            case 'M': value = parseNumber(buf, 2, 0, 59); tm->tm_min = value; break;
+            case 'S': value = parseNumber(buf, 2, 0, 61); tm->tm_sec = value; break;
+            case 'a': value = parseName(buf, s_weekdays, 7); tm->tm_wday = value; break;
+            case 'b': value = parseName(buf, s_months, 12); tm->tm_mon = value; break;
+            case 'Z':
+                while (*buf && !isSpace(*buf)) {
+                    ++buf;
+                }
                 break;
-            }
-                /* PM? */
-            else if (strcmp(am_pm[1], bp) == 0) {
-                if (tm->tm_hour > 11)
-                    return (0);
-
-                tm->tm_hour += 12;
-                bp += strlen(am_pm[1]);
-                break;
-            }
-
-            /* Nothing matched. */
-            return (0);
-
-        case 'S': /* The seconds. */
-        LEGAL_ALT(ALT_O);
-            if (!(conv_num(&bp, &tm->tm_sec, 0, 61)))
-                return (0);
-            break;
-
-        case 'U': /* The week of year, beginning on sunday. */
-        case 'W': /* The week of year, beginning on monday. */
-        LEGAL_ALT(ALT_O);
-            /*
-             * XXX This is bogus, as we can not assume any valid
-             * information present in the tm structure at this
-             * point to calculate a real value, so just check the
-             * range for now.
-             */
-            if (!(conv_num(&bp, &i, 0, 53)))
-                return (0);
-            break;
-
-        case 'w': /* The day of week, beginning on sunday. */
-        LEGAL_ALT(ALT_O);
-            if (!(conv_num(&bp, &tm->tm_wday, 0, 6)))
-                return (0);
-            break;
-
-        case 'Y': /* The year. */
-        LEGAL_ALT(ALT_E);
-            if (!(conv_num(&bp, &i, 0, 9999)))
-                return (0);
-
-            tm->tm_year = i - TM_YEAR_BASE;
-            break;
-
-        case 'y': /* The year within 100 years of the epoch. */
-        LEGAL_ALT(ALT_E | ALT_O);
-            if (!(conv_num(&bp, &i, 0, 99)))
-                return (0);
-
-            if (split_year) {
-                tm->tm_year = ((tm->tm_year / 100) * 100) + i;
-                break;
-            }
-            split_year = 1;
-            if (i <= 68)
-                tm->tm_year = i + 2000 - TM_YEAR_BASE;
-            else
-                tm->tm_year = i + 1900 - TM_YEAR_BASE;
-            break;
-
-            /*
-             * Miscellaneous conversions.
-             */
-        case 'n': /* Any kind of white-space. */
-        case 't':
-        LEGAL_ALT(0);
-            while (isspace(*bp))
-                bp++;
-            break;
-
-
-        default:  /* Unknown/unsupported conversion. */
-            return (0);
+            default: return nullptr;
+        }
+        if (value < 0) {
+            return nullptr;
+        }
     }
-
-
-    }
-
-    /* LINTED functional specification */
-    return ((char *)bp);
+    return const_cast<char *>(buf);
 }
 
-
-static int conv_num(const char **buf, int *dest, int llim, int ulim)
-{
-    int result = 0;
-
-    /* The limit also determines the number of valid digits. */
-    int rulim = ulim;
-
-    if (**buf < '0' || **buf > '9')
-        return (0);
-
-    do {
-        result *= 10;
-        result += *(*buf)++ - '0';
-        rulim /= 10;
-    } while ((result * 10 <= ulim) && rulim && **buf >= '0' && **buf <= '9');
-
-    if (result < llim || result > ulim)
-        return (0);
-
-    *dest = result;
-    return (1);
-}
-
-#endif
+#endif // defined(_WIN32)
