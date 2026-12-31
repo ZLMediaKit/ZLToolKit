@@ -128,6 +128,10 @@ FILE *File::create_file(const std::string &file, const std::string &mode) {
 }
 
 bool File::create_path(const std::string &file, unsigned int mod) {
+    return create_path(file, mod, true);
+}
+
+bool File::create_path(const std::string &file, unsigned int mod, bool log_error) {
     std::string path = file;
     std::string dir;
     size_t index = 1;
@@ -143,7 +147,9 @@ bool File::create_path(const std::string &file, unsigned int mod) {
             //Create it with mkdir if it does not exist; it may have been created by another thread or process after the check,
             //which is not a failure; dir ends with '/', so access still fails if it is a file with this name instead of a directory
             if (mkdir(dir.data(), mod) == -1 && !(errno == EEXIST && _access(dir.data(), 0) == 0)) {
-                WarnL << "mkdir " << dir << " failed: " << get_uv_errmsg();
+                if (log_error) {
+                    WarnL << "mkdir " << dir << " failed: " << get_uv_errmsg();
+                }
                 return false;
             }
         }
