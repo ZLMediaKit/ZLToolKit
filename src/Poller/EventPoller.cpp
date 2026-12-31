@@ -392,6 +392,7 @@ SocketRecvBuffer::Ptr EventPoller::getSharedBuffer(bool is_udp) {
     //On non-Linux platforms, tcp and udp share the recvfrom scheme, using the same buffer
     is_udp = 0;
 #endif
+    lock_guard<mutex> lck(_mtx_shared_buffer);
     auto ret = _shared_buffer[is_udp].lock();
     if (!ret) {
         ret = SocketRecvBuffer::create(is_udp);

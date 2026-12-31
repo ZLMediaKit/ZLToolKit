@@ -142,8 +142,13 @@ void Socket::setOnBeforeAccept(onCreateSocket cb) {
 }
 
 void Socket::setOnSendResult(onSendResult cb) {
-    LOCK_GUARD(_mtx_event);
-    _send_result = std::move(cb);
+    // 发送流程会读取该回调，所以不能用_mtx_event保护：读事件回调中发送数据时加锁顺序相反，会死锁
+    //This callback is read when sending, so it can not be protected by _mtx_event: the locks are taken in the
+    //opposite order when sending in the read callback, which leads to a deadlock
+    LOCK_GUARD(_mtx_send_buf_waiting);
+    // 旧的回调在解锁后才析构
+    //The old callback is destroyed after unlocking
+    std::swap(_send_result, cb);
 }
 
 void Socket::connect(const string &url, uint16_t port, const onErrCB &con_cb_in, float timeout_sec, const string &local_ip, uint16_t local_port) {
@@ -450,7 +455,10 @@ int Socket::flushAll() {
     if (_sendable) {
         // 该socket可写  [AUTO-TRANSLATED:9b37b658]
         //The socket is writable
-        return flushData(_sock_fd->sockNum(), false) ? 0 : -1;
+        // 拷贝一份，防止发送结果回调中关闭socket后，flushData继续访问已释放的对象
+        //Copy it, so that flushData does not access a released object if the socket is closed in the send result callback
+        auto sock = _sock_fd->sockNum();
+        return flushData(sock, false) ? 0 : -1;
     }
 
     // 该socket不可写,判断发送超时  [AUTO-TRANSLATED:cad042e3]
@@ -488,9 +496,13 @@ void Socket::closeSock(bool close_fd) {
         _send_buf_waiting.clear();
     }
 
+    // 析构未发送完的数据会触发发送结果回调，回调中可能再次操作该socket，所以在函数返回、解锁后才析构
+    //Destroying the unsent data triggers the send result callback, which may use this socket again,
+    //so it is destroyed when this function returns, after unlocking
+    decltype(_send_buf_sending) send_buf_sending_tmp;
     {
         LOCK_GUARD(_mtx_send_buf_sending);
-        _send_buf_sending.clear();
+        send_buf_sending_tmp.swap(_send_buf_sending);
     }
 
     {
@@ -796,19 +808,7 @@ bool Socket::flushData(const SockNum::Ptr &sock, bool poller_thread) {
                 if (!_send_buf_waiting.empty()) {
                     // 把一级缓中数数据放置到二级缓存中并清空  [AUTO-TRANSLATED:4884aa58]
                     //Put the data from the first-level cache into the second-level cache and clear it
-                    LOCK_GUARD(_mtx_event);
-                    auto send_result = _enable_speed ? [this](const Buffer::Ptr &buffer, bool send_success) {
-                        if (send_success) {
-                            //更新发送速率  [AUTO-TRANSLATED:e35a1eba]
-                            //Update the sending rate
-                            _send_speed += buffer->size();
-                        }
-                        LOCK_GUARD(_mtx_event);
-                        if (_send_result) {
-                            _send_result(buffer, send_success);
-                        }
-                    } : _send_result;
-                    send_buf_sending_tmp.emplace_back(BufferList::create(std::move(_send_buf_waiting), std::move(send_result), sock->type() == SockNum::Sock_UDP));
+                    send_buf_sending_tmp.emplace_back(BufferList::create(std::move(_send_buf_waiting), _send_result, sock->type() == SockNum::Sock_UDP));
                     break;
                 }
             }
@@ -832,6 +832,11 @@ bool Socket::flushData(const SockNum::Ptr &sock, bool poller_thread) {
         if (n > 0) {
             // 全部或部分发送成功  [AUTO-TRANSLATED:0721ed7c]
             //All or part of the data was sent successfully
+            if (_enable_speed) {
+                //更新发送速率  [AUTO-TRANSLATED:e35a1eba]
+                //Update the sending rate
+                _send_speed += n;
+            }
             if (packet->empty()) {
                 // 全部发送成功  [AUTO-TRANSLATED:38a7d0ac]
                 //All data was sent successfully
