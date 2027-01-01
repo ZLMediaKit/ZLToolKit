@@ -816,7 +816,20 @@ int SockUtil::bindUdpSock(const uint16_t port, const char *local_ip, bool enable
         WarnL << "Create socket failed: " << get_uv_errmsg(true);
         return -1;
     }
-    if (enable_reuse) {
+#if defined(_WIN32)
+    //windows下端口复用必须在绑定前开启，绑定后再开启无效；根据bind的文档，系统分配的随机端口是唯一的，不受端口复用影响
+    //On windows, port reuse only takes effect if it is enabled before binding. According to the documentation of bind,
+    //the random port allocated by the system is unique, port reuse is not an exception
+    bool reuse_before_bind = true;
+#else
+    //其他系统在后来的socket绑定时才检查双方是否开启了复用，所以随机端口可以在绑定后再开启；而且必须这样做，
+    //否则linux可能分配其他socket正在使用的端口，导致互相收走对方的数据
+    //On other systems, whether both sockets enable port reuse is checked when the later one is bound, so it can be
+    //enabled after binding for a random port. And it must be, otherwise linux may allocate a port which is being used
+    //by another socket, and they would receive the data of each other
+    bool reuse_before_bind = port != 0;
+#endif
+    if (enable_reuse && reuse_before_bind) {
         setReuseable(fd);
     }
     setNoSigpipe(fd);
@@ -829,6 +842,9 @@ int SockUtil::bindUdpSock(const uint16_t port, const char *local_ip, bool enable
     if (bind_sock(fd, local_ip, port, family) == -1) {
         close(fd);
         return -1;
+    }
+    if (enable_reuse && !reuse_before_bind) {
+        setReuseable(fd);
     }
     return fd;
 }

@@ -85,7 +85,10 @@ void UdpClient::startConnect(const string &peer_host, uint16_t peer_port, uint16
         }
     });
 
-    bool ret = getSock()->bindUdpSock(local_port, _net_adapter);
+    //udp客户端不需要与其他socket共用端口，如果共用则会互相收走对方的数据；所以指定的端口已被占用时应绑定失败，其他socket也不能再绑定该端口
+    //A udp client does not need to share its port with other sockets, and they would receive the data of each other if it did.
+    //So binding fails if the specified port is in use, and other sockets are not allowed to bind the port later
+    bool ret = getSock()->bindUdpSock(local_port, _net_adapter, false);
     if (!ret) {
         WarnL << "UDP output bind local error";
     }
